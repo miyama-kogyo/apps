@@ -136,7 +136,7 @@ function morningMonthlyChart(report) {
 }
 function morningEscape(value) { return String(value).replace(/[&<>"']/g, character => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[character])); }
 function morningHtml(report, body) {
-  const start = body.indexOf('【月別件数推移】'), end = body.indexOf('【前日の変化点】');
+  const start = body.indexOf('【月別件数推移】');
   const text = value => value.split('\n').map(line => /^【/.test(line)
     ? '<h2 style="font-size:18px;margin:24px 0 10px;">' + morningEscape(line) + '</h2>'
     : '<div style="overflow-wrap:anywhere;">' + (morningEscape(line) || '<br>') + '</div>').join('');
@@ -146,7 +146,7 @@ function morningHtml(report, body) {
     + text(body.slice(0, start)) + '<h2 style="font-size:18px;">月別の異常件数推移</h2><p>土日除外・発生日基準。当月は前日まで。登録済みデータを集計しています。</p>'
     + '<img src="cid:monthlyAnomalies" width="760" style="display:block;width:100%;max-width:760px;height:auto;" alt="6部署別の月別異常件数推移。数値は下の表を参照。">'
     + '<table cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;font-size:12px;"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table>'
-    + text(body.slice(end)) + '</div></body></html>';
+    + '</div></body></html>';
 }
 function morningMessage(report, trial) {
   const lines = [trial ? '試験配信：異常トピックス' : '朝の異常トピックス',
@@ -171,9 +171,6 @@ function morningMessage(report, trial) {
   if (topics.length > 200) lines.push('トピックス' + topics.length + '件中200件を掲載。残りはアプリで確認してください。');
   lines.push('', '停止時間不明: ' + report.daily.filter(item => morningStop(item) === null).length + '件（再開時刻等の未入力。長時間停止の判定対象外）',
     '停止時間は発生・再開の時分差です。翌日跨ぎは24時間以内として計算しています。',
-    '', '【月別件数推移】（土日除外・発生日基準・当月は前日まで）',
-    '月 / ' + ANOMALY_MORNING.groups.join(' / '),
-    ...report.months.map(month => month + ' / ' + ANOMALY_MORNING.groups.map(group => report.counts[month][group] || 0).join(' / ')),
     '', '【前日の変化点】 ' + report.previous,
     '計画は対応日（未入力なら予定日）、計画外は発生日を基準に表示。状態は集計時点の登録内容です。');
   const previousChanges = report.previousChanges || [];
@@ -187,6 +184,9 @@ function morningMessage(report, trial) {
   report.changes.slice(0, 200).forEach(item => lines.push('', morningGroup(item) + ' / ' + (item.lineName || 'ライン未入力') + ' / 整理No ' + (item.serialNo || '未入力'), String(item.content || '内容未入力').slice(0, 1500)));
   if (report.changes.length > 200) lines.push('変化点' + report.changes.length + '件中200件を掲載。');
   lines.push('', '変化点管理: https://miyama-kogyo.github.io/apps/changepoint.html');
+  lines.push('', '【月別件数推移】（土日除外・発生日基準・当月は前日まで）',
+    '月 / ' + ANOMALY_MORNING.groups.join(' / '),
+    ...report.months.map(month => month + ' / ' + ANOMALY_MORNING.groups.map(group => report.counts[month][group] || 0).join(' / ')));
   const body = lines.join('\n');
   if (body.length > 80000) throw Error('メール本文が上限を超えました。');
   return {subject: (trial ? '【試験配信】' : '') + '【異常トピックス】' + report.previous + '分 / ' + report.today + '朝', body: body,
