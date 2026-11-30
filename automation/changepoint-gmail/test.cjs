@@ -2,12 +2,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
-const source = fs.readFileSync(`${__dirname}/Code.gs`, 'utf8') + '\n' + fs.readFileSync(`${__dirname}/ContentChangeNotification.gs`, 'utf8');
+const source = ['Code.gs','ContentChangeNotification.gs','WorkflowRouteNotification.gs'].map(file=>fs.readFileSync(`${__dirname}/${file}`,'utf8')).join('\n');
 const prefix = 'projects/abnreport-fd733/databases/(default)/documents';
 const at = '2026-10-08T01:00:00.123456Z';
 const record = (overrides = {}) => ({_name:`${prefix}/changepoints/test card`,type:'planned',approvalStatus:'draft',approvalRequestedAt:at,planneddepartment:'Sender',department:'Receiver',createdBy:'Creator',content:'Test only',...overrides});
 function encoded(item) {
-  const encode = (v,k='') => Array.isArray(v)?{arrayValue:{values:v.map(x=>encode(x))}}:typeof v==='boolean'?{booleanValue:v}:k.endsWith('At')?{timestampValue:v}:{stringValue:v};
+  const encode = (v,k='') => v===null?{nullValue:null}:Array.isArray(v)?{arrayValue:{values:v.map(x=>encode(x))}}:typeof v==='object'?{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([key,value])=>[key,encode(value,key)]))}}:typeof v==='number'?{integerValue:String(v)}:typeof v==='boolean'?{booleanValue:v}:k.endsWith('At')?{timestampValue:v}:{stringValue:v};
   return {name:item._name,fields:Object.fromEntries(Object.entries(item).filter(([k])=>k!=='_name').map(([k,v])=>[k,encode(v,k)]))};
 }
 function setup() {
@@ -64,6 +64,41 @@ function setup() {
   vm.createContext(ctx);vm.runInContext(source,ctx);
   const jobs=()=>Object.entries(state).filter(([k])=>k.startsWith('job_')).map(([key,v])=>({key,...JSON.parse(v)}));
   return {ctx,state,sent,requests,triggers,writes,deleted,env,jobs};
+}
+{
+ const routed=(index,status)=>record({workflowVersion:'department_route_v1',workflowDepartments:['Receiver','Logistics','Maintenance','Engineering'],workflowIndex:index,approvalStatus:status,workflowRequestAt:at,occurrenceDate:'2026-10-01'});
+ const prepare=()=>{const u=setup();u.env.departments[1].distributionEmail='receiver-work@example.com';
+   for(const name of ['Logistics','Maintenance','Engineering'])u.env.departments.push({_name:name,name,approverName:name+' Boss',approverEmail:name.toLowerCase()+'@example.com',distributionEmail:name.toLowerCase()+'-work@example.com'});
+   u.state.ALLOWED_RECIPIENTS=u.env.departments.flatMap(d=>[d.approverEmail,d.distributionEmail,d.notificationEmail]).filter(Boolean).join(',');return u;};
+ for(let index=0;index<4;index++){
+   const u=prepare(),name=['receiver','logistics','maintenance','engineering'][index];
+   u.env.records=[routed(index,'sender_approved')];u.ctx.pollApprovalNotifications();
+   assert.equal(u.sent.length,1);assert.equal(u.sent[0].to,name+'-work@example.com');assert(u.sent[0].body.includes('?changepointId='));
+   u.ctx.pollApprovalNotifications();assert.equal(u.sent.length,1);
+   assert.equal(u.ctx.resolveRecipient(u.env.records[0],u.env.departments,'overdue_reminder').email,name+'-work@example.com');
+   Object.assign(u.env.records[0],{approvalStatus:'receiver_confirmed',approvalRequestedAt:'2026-10-08T03:00:00Z'});u.ctx.pollApprovalNotifications();
+   assert.equal(u.sent.length,2);assert.equal(u.sent[1].to,name+'@example.com');
+   assert.equal(u.ctx.resolveRecipient(u.env.records[0],u.env.departments,'overdue_reminder').email,name+'@example.com');
+ }
+ for(const change of ['advanced','completed','canceled','missing','quota','invalid','uncertain']){
+   const u=prepare();u.env.records=[routed(1,'sender_approved')];u.ctx.collectApprovalRequests();
+   if(change==='advanced')Object.assign(u.env.records[0],{workflowIndex:2,workflowRequestAt:'2026-10-08T04:00:00Z'});
+   if(change==='completed')Object.assign(u.env.records[0],{approvalStatus:'approved',switchStatus:'completed'});
+   if(change==='canceled')u.env.records[0].switchStatus='canceled';
+   if(change==='missing')u.env.departments[2].distributionEmail='';
+   if(change==='quota')u.env.quota=0;
+   if(change==='invalid')u.env.records[0].workflowIndex=7;
+   if(change==='uncertain')u.env.sendError=true;
+   u.ctx.processApprovalJobs();assert.equal(u.sent.length,change==='uncertain'?1:0);
+   if(change==='uncertain'){u.ctx.processApprovalJobs();assert.equal(u.sent.length,1);}
+ }
+ const u=prepare();
+ assert.equal(u.ctx.resolveRecipient(routed(0,'draft'),u.env.departments,'approval_request').email,'sender@example.com');
+ assert.equal(u.ctx.resolveRecipient(routed(3,'approved'),u.env.departments,'receiver_approved').email,'origin-notify@example.com');
+ const changed=u.ctx.resolveContentChangeRecipient(routed(1,'sender_approved'),u.env.departments);
+ assert.equal(changed.emails.length,6);assert(changed.emails.includes('engineering@example.com'));
+ assert(u.ctx.resultMessage({...routed(3,'approved'),receiverApprovedAt:at},{name:'Sender',email:'sender@example.com'},'receiver_approved').subject.includes('全回覧部署'));
+ console.log('PASS 5-department notifications: sequential response/approval/reminders, final completion, all-route change recipients, stale/completed/canceled/missing/quota/invalid/uncertain guards.');
 }
 {
  const u=setup();

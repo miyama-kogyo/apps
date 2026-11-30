@@ -5,7 +5,7 @@ const html=fs.readFileSync(process.argv[2] || (fs.existsSync('changepoint.html')
 const context={masterChecklistFor:()=>[],window:{},console,serverTimestamp:()=> 'server-time',db:{},doc:()=>({}),alert:message=>{throw Error(message);},updateReceiverStampReadiness(){},renderApprovalWorkflow(){}};
 vm.createContext(context);
 const load=(start,end)=>vm.runInContext(html.slice(html.indexOf(start),html.indexOf(end,html.indexOf(start))),context);
-load('    function normalizeChecklistKeys(', '    function renderPlanChecklistPreview(');
+load('    function hasDepartmentRoute(', '    function renderPlanChecklistPreview(');
 load('    const APPROVAL_STAGES =', '    function renderApprovalChecklist(');
 load('    function validateActualSwitch(', '    function isQrWorkflow(');
 load('    window.setApprovalResult =', '    window.toggleApprovalCheck =');

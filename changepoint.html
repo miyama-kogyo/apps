@@ -1117,6 +1117,18 @@
     .quality-check-control label { display:flex; align-items:center; gap:8px; }
     #quickApprovalScreen .quality-check-control label { display:flex; align-items:center; gap:8px; margin:0; }
     #quickApprovalScreen .quality-check-control input[type="checkbox"] { display:inline-block; width:24px; height:24px; padding:0; margin:0; }
+    .route-summary{padding:8px 0;font-weight:600;overflow-wrap:anywhere}
+    .route-editor-row{border-top:1px solid #d5dedd;padding:12px 0;display:grid;gap:8px}
+    .route-editor-row textarea,.route-editor-row select{width:100%;min-width:0}
+    .route-editor-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .route-editor-actions{display:flex;gap:6px}
+    .route-editor-actions button{width:36px;height:36px;border:1px solid #b8c9c4;background:#fff;border-radius:4px;font-size:18px;cursor:pointer}
+    .route-editor-actions button:disabled{opacity:.35;cursor:default}
+    .route-audit{margin:12px 0;border-top:1px solid #d5dedd;padding-top:10px}
+    .route-audit summary{cursor:pointer;font-weight:600}
+    .route-audit ul{padding-left:20px;margin:8px 0}
+    .route-audit li{margin:4px 0;overflow-wrap:anywhere}
+    .ticket:not(.unplanned-ticket) .sign{grid-template-columns:repeat(4,minmax(0,1fr)) !important}
   </style>
 </head>
 <body>
@@ -1409,6 +1421,12 @@
             <div id="planCustomCheckList" class="custom-check-list"></div>
           </div>
 
+          <section id="planRouteSection" class="form-group">
+            <label>追加の回覧先部署</label>
+            <div id="planRouteSummary" class="route-summary"></div>
+            <div id="planRouteRows"></div>
+            <button type="button" id="addRouteDepartment" class="btn btn-secondary">＋ 回覧先部署を追加</button>
+          </section>
           <div class="form-group">
             <label>📎 関連資料アップロード（5MBまで）</label>
             <div class="file-upload-area" id="fileUploadArea">
@@ -2265,7 +2283,8 @@
           if(revision!==linkedEntryRevision)return;
         }
         // 同じ工程の更新では入力途中の日時・氏名・所見を描き直さない。
-        const stageChanged=currentDetailItem && (approvalStatusOf(currentDetailItem)!==approvalStatusOf(item) || boardCanceled(currentDetailItem)!==boardCanceled(item) || boardCompleted(currentDetailItem)!==boardCompleted(item));
+        const stageChanged=currentDetailItem && (approvalStatusOf(currentDetailItem)!==approvalStatusOf(item) || workflowRouteToken(currentDetailItem)!==workflowRouteToken(item) || boardCanceled(currentDetailItem)!==boardCanceled(item) || boardCompleted(currentDetailItem)!==boardCompleted(item));
+        if(currentDetailItem && workflowRouteToken(currentDetailItem)!==workflowRouteToken(item)){workflowCommentDrafts.delete(item._id);actualSwitchDrafts.delete(item._id);}
         if(!linkedChangepointOpened || stageChanged){linkedChangepointOpened=true;showDetail(item);}
         else {refreshEvidenceFromSnapshot();refreshQuickApprovalFromSnapshot();}
       },error=>{
@@ -2334,6 +2353,7 @@
           masterDepartments.map(d => `<option value="${escapeAttr(d)}">${escapeHtml(d)}</option>`).join('');
         document.getElementById('lineList2').innerHTML = masterLines.map(l => `<option value="${escapeAttr(l)}">`).join('');
         renderDistributionDepartments();
+        renderPlanRoute();
         renderPlanChecklistPreview();
         return true;
       }catch(err){ console.error('マスタ読み込みエラー:', err); return false; }
@@ -2411,6 +2431,23 @@
       return [...masterItems, ...customItems];
     }
 
+    function hasDepartmentRoute(item){ return item?.workflowVersion === 'department_route_v1'; }
+    function workflowDepartment(item){ return hasDepartmentRoute(item) ? item.workflowDepartments?.[item.workflowIndex] || '' : item?.department || ''; }
+    function workflowRouteToken(item){ return hasDepartmentRoute(item) ? JSON.stringify([item.workflowDepartments,item.workflowIndex]) : ''; }
+    function isFinalWorkflowDepartment(item){ return !hasDepartmentRoute(item) || item.workflowIndex === item.workflowDepartments.length-1; }
+    function workflowNeedsSwitchDate(item){ return !hasDepartmentRoute(item) || item.workflowIndex === 0; }
+    function workflowStateLabel(item){
+      if(hasDepartmentRoute(item) && ['sender_approved','receiver_confirmed'].includes(approvalStatusOf(item))) return workflowDepartment(item)+(approvalStatusOf(item)==='sender_approved'?' 対応待ち':' 承認待ち');
+      return approvalStatusLabel(approvalStatusOf(item));
+    }
+    function validateDepartmentRoute(item){
+      if(!hasDepartmentRoute(item)) return;
+      const names=item.workflowDepartments;
+      if(item.type!=='planned' || !Array.isArray(names) || names.length<2 || names.length>4 || names.some(x=>typeof x!=='string' || !x.trim()) || new Set([item.planneddepartment,...names]).size!==names.length+1 || names[0]!==item.department || !Number.isInteger(item.workflowIndex) || item.workflowIndex<0 || item.workflowIndex>=names.length || names.some((_,i)=>!Array.isArray(item.workflowSteps?.['step_'+i]?.checklistItems) || !item.workflowSteps['step_'+i].checklistItems.length)) throw new Error('回覧先の設定が不正です。発行者に確認してください。');
+    }
+    function routeStepRecord(item,index){
+      return index===item.workflowIndex ? item : item.workflowSteps?.['step_'+index] || {};
+    }
     function normalizeChecklistKeys(items){
       const reserved = new Set(items.map(x=>x.key).filter(key=>typeof key==='string' && key.trim()));
       const used = new Set();
@@ -2428,6 +2465,7 @@
     }
     function getRecordChecklist(item){
       if (item?.type === 'sudden') return [];
+      if (hasDepartmentRoute(item)) return normalizeChecklistKeys(item.checklistItems || []);
       const masterItems = masterChecklistFor(item?.category || '');
       if (!Array.isArray(item?.checklistItems) || !item.checklistItems.length) return normalizeChecklistKeys(masterItems);
       const masterById = new Map(masterItems.map(x => [x.masterId, x]));
@@ -2455,7 +2493,7 @@
       document.getElementById('planCustomCheckList').hidden = unplanned;
       box.previousElementSibling.hidden = unplanned;
       box.parentElement.hidden = unplanned;
-      box.parentElement.querySelector('label').textContent = '分類別チェック項目';
+      box.parentElement.querySelector('label').textContent = (document.getElementById('planDepartmentOccur').value || '発生部署')+'の確認項目';
       if (unplanned){ box.innerHTML = ''; return; }
       const category = document.getElementById('planCategory')?.value || '';
       if (!category){ box.innerHTML = '<div class="checklist-empty">変化点分類を選択してください</div>'; return; }
@@ -2553,7 +2591,7 @@
       if (p.type === 'sudden') return '品管チェック待ち';
       if (p.switchStatus === 'postponed') return '延期';
       if (p.workflowManaged || p.type === 'planned'){
-        return ({ draft:'発信部署 承認待ち', sender_approved:'発生部署 対応待ち', receiver_confirmed:'発生部署 承認待ち' })[approvalStatusOf(p)] || '未完了';
+        return workflowStateLabel(p) || '未完了';
       }
       return boardTracked(p) ? '未完了' : '完了管理なし';
     }
@@ -2950,15 +2988,48 @@
     function selectedDistributionGroups(){
       return [...new Set([...additionalDistributionGroups,...(document.getElementById('planQualityEvaluation').value==='yes'?['品技G']:[])])];
     }
+    let plannedRoute = [];
+    function routeDepartmentNames(){ return document.getElementById('planType').value==='planned' ? plannedRoute.map(x=>x.department).filter(Boolean) : []; }
+    function renderPlanRoute(){
+      const section=document.getElementById('planRouteSection');
+      section.hidden=document.getElementById('planType').value!=='planned';
+      const source=document.getElementById('planDepartment').value || '発信部署';
+      const first=document.getElementById('planDepartmentOccur').value || '発生部署';
+      document.getElementById('planRouteSummary').textContent=[source,first,...plannedRoute.map(x=>x.department || '部署未選択')].join(' → ');
+      document.getElementById('planRouteRows').innerHTML=plannedRoute.map((step,index)=>`<div class="route-editor-row"><div class="route-editor-heading"><label for="routeDept${index}">${index+3}部署目</label><div class="route-editor-actions"><button type="button" title="前へ移動" aria-label="${index+3}部署目を前へ移動" ${index===0?'disabled':''} onclick="moveRouteDepartment(${index},-1)">↑</button><button type="button" title="後ろへ移動" aria-label="${index+3}部署目を後ろへ移動" ${index===plannedRoute.length-1?'disabled':''} onclick="moveRouteDepartment(${index},1)">↓</button><button type="button" title="部署を削除" aria-label="${index+3}部署目を削除" onclick="removeRouteDepartment(${index})">×</button></div></div><select id="routeDept${index}" aria-label="${index+3}部署目" onchange="setRouteDepartment(${index},this.value)"><option value="">選択してください</option>${masterDepartments.map(name=>`<option value="${escapeAttr(name)}" ${name===step.department?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select><label for="routeChecks${index}">確認項目（1行につき1項目）</label><textarea id="routeChecks${index}" rows="3" maxlength="4000" oninput="setRouteChecks(${index},this.value)">${escapeHtml(step.checks)}</textarea></div>`).join('');
+      document.getElementById('addRouteDepartment').disabled=plannedRoute.length>=3;
+    }
+    window.setRouteDepartment=(index,value)=>{plannedRoute[index].department=value;renderPlanRoute();renderDistributionDepartments();};
+    window.setRouteChecks=(index,value)=>{plannedRoute[index].checks=value;};
+    window.moveRouteDepartment=(index,offset)=>{const next=index+offset;if(next<0 || next>=plannedRoute.length)return;[plannedRoute[index],plannedRoute[next]]=[plannedRoute[next],plannedRoute[index]];renderPlanRoute();};
+    window.removeRouteDepartment=index=>{plannedRoute.splice(index,1);renderPlanRoute();renderDistributionDepartments();};
+    document.getElementById('addRouteDepartment').addEventListener('click',()=>{if(plannedRoute.length>=3)return;plannedRoute.push({department:'',checks:''});renderPlanRoute();});
+    ['planDepartment','planDepartmentOccur','planType'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{renderPlanRoute();renderDistributionDepartments();renderPlanChecklistPreview();}));
+    function buildDepartmentRoute(source,first,firstChecks,excluded){
+      if(document.getElementById('planType').value!=='planned' || !plannedRoute.length)return {};
+      const names=[first,...plannedRoute.map(x=>x.department)];
+      const steps={step_0:{checklistItems:firstChecks,excludedChecklistItems:excluded}};
+      plannedRoute.forEach((step,index)=>{
+        const labels=step.checks.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+        if(!labels.length)throw new Error(`${index+3}部署目の確認項目を入力してください。`);
+        if(labels.length>30)throw new Error('部署ごとの確認項目は30件以内にしてください。');
+        steps['step_'+(index+1)]={checklistItems:labels.map((label,n)=>({key:`route_${index+1}_${n}`,label,criteria:'',source:'custom',owner:'receiver',receiverResult:'',receiverChecked:false})),excludedChecklistItems:[]};
+      });
+      const fields={workflowVersion:'department_route_v1',workflowDepartments:names,workflowIndex:0,workflowSteps:steps};
+      validateDepartmentRoute({...fields,type:'planned',planneddepartment:source,department:first});
+      if(names.some(name=>!masterDepartments.includes(name)))throw new Error('回覧先を部署マスターから選択してください。');
+      return fields;
+    }
     function selectedDistributionDepartments(){
       return [...new Set([
         document.getElementById('planDepartment').value,
         document.getElementById('planDepartmentOccur').value,
+        ...routeDepartmentNames(),
         ...additionalDistributionDepartments
       ].filter(Boolean))];
     }
     function renderDistributionDepartments(){
-      const required = new Set([document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value].filter(Boolean));
+      const required = new Set([document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value,...routeDepartmentNames()].filter(Boolean));
       const names = [...new Set([...masterDepartments,...required])];
       for (const name of additionalDistributionDepartments) if (!names.includes(name)) additionalDistributionDepartments.delete(name);
       document.getElementById('planDistributionDepartments').innerHTML = names.map(name => {
@@ -2984,6 +3055,7 @@
     });
 
     function showConfirmDialog(){
+      try{buildDepartmentRoute(document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value,buildRecordChecklist(document.getElementById('planCategory').value),[]);}catch(error){alert(error.message);return;}
       const type = document.getElementById('planType').value || '';
       const planneddepartment = document.getElementById('planDepartment').value || '';
       const department = document.getElementById('planDepartmentOccur').value || '';
@@ -2996,6 +3068,7 @@
       document.getElementById('confirmContent').innerHTML = `
         <div class="confirm-item"><div class="confirm-label">計画区分</div><div class="confirm-value">${type === 'planned' ? '計画' : '計画外'}</div></div>
         <div class="confirm-item"><div class="confirm-label">発信部署</div><div class="confirm-value">${escapeHtml(planneddepartment)}</div></div>
+        ${type==='planned' && plannedRoute.length ? `<div class="confirm-item"><div class="confirm-label">回覧順</div><div class="confirm-value">${[planneddepartment,department,...routeDepartmentNames()].map(escapeHtml).join(' → ')}</div></div>` : ''}
         <div class="confirm-item"><div class="confirm-label">変化点分類</div><div class="confirm-value">${escapeHtml(category)}</div></div>
         <div class="confirm-item"><div class="confirm-label">変化点発生部署</div><div class="confirm-value">${escapeHtml(department)}</div></div>
         <div class="confirm-item"><div class="confirm-label">品質評価</div><div class="confirm-value">${document.getElementById('planQualityEvaluation').value==='yes'?'要':'不要'}</div></div>
@@ -3175,6 +3248,7 @@
         createdAt: serverTimestamp(), distributionDepartments, distributionGroups:selectedDistributionGroups(), distributionRequestedAt:serverTimestamp(),
         qualityEvaluationRequired:document.getElementById('planQualityEvaluation').value==='yes' };
       if (type === 'sudden') Object.assign(data,{workflowKind:'unplanned_response_v2',qualityCheckOnly:true,responseDepartment:'品質',approvalStatus:'draft',approvalRequestedAt:serverTimestamp(),postCheckRevision:0,checklistItems:[],excludedChecklistItems:[]});
+      try{Object.assign(data,buildDepartmentRoute(planneddepartment,department,checklistItems,excludedChecklistItems));}catch(error){alert(error.message);return;}
       registrationSaving = true;
       document.getElementById('btnRegisterPlanned').disabled = true;
       try{
@@ -3189,6 +3263,7 @@
         lastDetailHtmlUrl = null;
         setExportButtonEnabled(true);
         document.getElementById('plannedForm').reset();
+        plannedRoute=[];renderPlanRoute();
         additionalDistributionDepartments.clear();
         additionalDistributionGroups.clear();
         renderDistributionDepartments();
@@ -3227,7 +3302,7 @@
                 <td>${escapeHtml(item.processName || '')}</td>
                 <td>${escapeHtml(item.serialNo || '')}</td>
                 <td>${escapeHtml((item.content || '').slice(0, 30))}${(item.content || '').length > 30 ? '...' : ''}</td>
-                <td><span class="approval-status-badge ${approvalStatusOf(item) === 'approved' ? 'approved' : ''}">${escapeHtml(item.type === 'sudden' ? boardStatus(item) : approvalStatusLabel(approvalStatusOf(item)))}</span></td>
+                <td><span class="approval-status-badge ${approvalStatusOf(item) === 'approved' ? 'approved' : ''}">${escapeHtml(item.type === 'sudden' ? boardStatus(item) : workflowStateLabel(item))}</span></td>
                 <td>
                   <button class="btn btn-sm" style="background:#334155;color:#fff;margin-right:4px;" onclick="showDetailById('${item._id}')">詳細</button>
                   <button class="btn btn-sm" style="background:#ffc107;color:#000;margin-right:4px;" onclick="openEditFromHistory('${item._id}')">✏️</button>
@@ -3701,6 +3776,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     const receiverStampSaves = new Set();
 
     function actualSwitchValues(item, now = new Date()){
+      if(hasDepartmentRoute(item) && !workflowNeedsSwitchDate(item))return item;
       if (!item?._id || item.type === 'sudden' || approvalStatusOf(item) !== 'sender_approved' || boardCompleted(item) || boardCanceled(item)) return item || {};
       if (actualSwitchDrafts.has(item._id)) return actualSwitchDrafts.get(item._id);
       if (item.actualSwitchDate && item.actualSwitchTime) return item;
@@ -3717,6 +3793,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     }
 
     window.setActualSwitchDraft = function(field, value){
+      if(!workflowNeedsSwitchDate(currentDetailItem))return;
       if (!currentDetailItem?._id || !['actualSwitchDate','actualSwitchTime'].includes(field) || approvalStatusOf(currentDetailItem) !== 'sender_approved') return;
       const item = currentDetailItem;
       const draft = actualSwitchValues(item);
@@ -3731,13 +3808,16 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       }
     }
 
-    async function saveReceiverStamp(id, who, actual){
+    async function saveReceiverStamp(id, who, actual, expected = null){
       validateActualSwitch(actual.actualSwitchDate,actual.actualSwitchTime);
       return runTransaction(db, async transaction => {
         const ref = doc(db,'changepoints',id);
         const snapshot = await transaction.get(ref);
         if (!snapshot.exists()) throw new Error('対象の変化点が見つかりません。');
         const latest = snapshot.data();
+        validateDepartmentRoute(latest);
+        if(hasDepartmentRoute(latest) && (!expected || workflowRouteToken(latest)!==workflowRouteToken(expected))) throw new Error('回覧先が変更されています。開き直してください。');
+        if(!workflowNeedsSwitchDate(latest) && (actual.actualSwitchDate!==latest.actualSwitchDate || actual.actualSwitchTime!==latest.actualSwitchTime))throw new Error('実際の切替日時が変更されています。開き直してください。');
         if (!(latest.type === 'planned' || latest.workflowManaged === true) || approvalStatusOf(latest) !== 'sender_approved' || boardCompleted(latest) || boardCanceled(latest)) throw new Error('状態が変更されています。画面を開き直してください。');
         if (!allRoleChecksDone(getRecordChecklist(latest),'receiver')) throw new Error('対応者チェックをすべて合格または該当なしにしてください。');
         transaction.update(ref,{...actual,approvalStatus:'receiver_confirmed',receiverConfirmedBy:who,receiverConfirmedAt:serverTimestamp(),approvalRequestedAt:serverTimestamp(),updatedBy:who,updatedAt:serverTimestamp()});
@@ -3858,6 +3938,14 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       if (item.type === 'sudden') return [
         {department:'品質',role:'品管チェック',name:item.qualityCheckedBy,at:item.qualityCheckedAt}
       ];
+      if(hasDepartmentRoute(item))return [
+        {department:item.planneddepartment,role:'作成者',name:item.createdBy,at:item.createdAtLocal || item.createdAt},
+        {department:item.planneddepartment,role:'承認者',name:item.senderApprovedBy,at:item.senderApprovedAt},
+        ...item.workflowDepartments.flatMap((department,index)=>{const step=routeStepRecord(item,index);return [
+          {department,role:'対応者',name:step.receiverConfirmedBy,at:step.receiverConfirmedAt},
+          {department,role:'承認者',name:index===item.workflowIndex && !boardCompleted(item)?null:step.receiverApprovedBy,at:step.receiverApprovedAt}
+        ];})
+      ];
       return [
         {department:'発信部署',role:'作成者',name:item.createdBy,at:item.createdAtLocal || item.createdAt},
         {department:'発信部署',role:'承認者',name:item.senderApprovedBy,at:item.senderApprovedAt},
@@ -3921,11 +4009,12 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       if (item?.type === 'sudden'){ renderUnplannedWorkflow(item,box); return; }
       const workflowManaged = item && (item.type === 'planned' || item.workflowManaged === true);
       if (!workflowManaged){ box.style.display = 'none'; box.innerHTML = ''; return; }
-      const sameItem = box.dataset.itemId === item._id && box.dataset.status === approvalStatusOf(item);
+      const sameItem = box.dataset.itemId === item._id && box.dataset.status === approvalStatusOf(item) && box.dataset.routeToken===workflowRouteToken(item);
       const opened = new Set(sameItem ? [...box.querySelectorAll('details[open]')].map(el=>el.dataset.workflowSection) : []);
       const actor = sameItem ? (box.querySelector('#workflowStampName')?.value ?? '') : (approvalStatusOf(item)==='sender_approved' ? localStorage.getItem('changepointActorName') || '' : '');
       box.dataset.itemId = item._id;
       box.dataset.status = approvalStatusOf(item);
+      box.dataset.routeToken=workflowRouteToken(item);
       box.classList.toggle('qr-mode',isQrWorkflow(item));
       box.style.display = 'block';
       const status = approvalStatusOf(item);
@@ -3945,16 +4034,20 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         receiver_confirmed: ['発生部署の承認者', '承認して完了する', 'approveReceiver()']
       };
       const next = actions[status];
+      if(next && hasDepartmentRoute(item)){
+        next[0]=(status==='draft'?item.planneddepartment:workflowDepartment(item))+(status==='sender_approved'?'の対応者':'の承認者');
+        if(status==='receiver_confirmed' && !isFinalWorkflowDepartment(item))next[1]='承認して次部署へ回す';
+      }
       const receiverChecks = roleItems(items,'receiver');
       const progress = (list,role) => list.filter(x=>['ok','na'].includes(checklistResult(x,role))).length+'/'+list.length;
-      box.innerHTML = `
+      box.innerHTML = `${hasDepartmentRoute(item)?`<div class="route-summary">${[item.planneddepartment,...item.workflowDepartments].map(escapeHtml).join(' → ')}</div>`:''}
         <section class="workflow-checks" data-workflow-section="checks" aria-labelledby="responderChecksTitle">
           <div class="checks-heading"><h4 id="responderChecksTitle">対応者チェック</h4><span>確認完了 ${progress(receiverChecks,'receiver')}</span></div>
           <section class="responder-checks">
-            <h4>発生部署の対応者：${escapeHtml(item.department || '-')}</h4>
+            <h4>対応部署：${escapeHtml(workflowDepartment(item) || '-')}</h4>
             ${!item.occurrenceDate && !boardCompleted(item) && !boardCanceled(item) ? `<a class="production-date-link" href="${escapeAttr(buildProductionDateUrl(item._id))}">生産予定日を入力する（未定）</a>` : ''}
             <div class="actual-switch" data-workflow-section="actual-switch"><strong>実際の切替日時（日本時間）${status === 'sender_approved' ? ' *' : ''}</strong>
-            ${status === 'sender_approved' ? `<div class="actual-switch-fields"><div><label for="actualSwitchDate">切替日</label><input type="date" id="actualSwitchDate" required value="${escapeAttr(actual.actualSwitchDate || '')}" ${stamping ? 'disabled' : ''} oninput="setActualSwitchDraft('actualSwitchDate',this.value)"></div><div><label for="actualSwitchTime">切替時刻</label><input type="time" id="actualSwitchTime" step="60" required value="${escapeAttr(actual.actualSwitchTime || '')}" ${stamping ? 'disabled' : ''} oninput="setActualSwitchDraft('actualSwitchTime',this.value)"></div></div>` : `<p>${escapeHtml(actualSwitchLabel(item))}</p>`}
+            ${status === 'sender_approved' && workflowNeedsSwitchDate(item) ? `<div class="actual-switch-fields"><div><label for="actualSwitchDate">切替日</label><input type="date" id="actualSwitchDate" required value="${escapeAttr(actual.actualSwitchDate || '')}" ${stamping ? 'disabled' : ''} oninput="setActualSwitchDraft('actualSwitchDate',this.value)"></div><div><label for="actualSwitchTime">切替時刻</label><input type="time" id="actualSwitchTime" step="60" required value="${escapeAttr(actual.actualSwitchTime || '')}" ${stamping ? 'disabled' : ''} oninput="setActualSwitchDraft('actualSwitchTime',this.value)"></div></div>` : `<p>${escapeHtml(actualSwitchLabel(item))}</p>`}
             </div>
             <div class="checklist-panel">${renderApprovalChecklist(items, 'receiver', !receiverEnabled || receiverLocked || stamping)}</div>
             ${!senderLocked ? `<div class="approval-add"><input id="senderCustomCheck" placeholder="確認項目を追加"><button type="button" onclick="addApprovalCustom('sender')">追加</button></div>` : ''}
@@ -3982,22 +4075,38 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
             ${!receiverLocked ? `<button type="button" class="btn btn-secondary" id="btnSaveWorkflowComment" ${commentSaving ? 'disabled' : ''} onclick="saveWorkflowComment()">${commentSaving ? '保存中...' : 'コメントを保存'}</button>` : ''}
           </div>
         </section>
+        ${renderRouteAudit(item)}
         <section class="workflow-signoff">
-        <div class="stamp-heading"><strong>承認スタンプ</strong><span class="approval-status-badge ${status === 'approved' ? 'approved' : ''}">${escapeHtml(approvalStatusLabel(status))}</span></div>
+        <div class="stamp-heading"><strong>承認スタンプ</strong><span class="approval-status-badge ${status === 'approved' ? 'approved' : ''}">${escapeHtml(workflowStateLabel(item))}</span></div>
         ${next ? `<div class="stamp-action">
           <label for="workflowStampName">次：${next[0]}</label>
           ${status==='sender_approved' ? '<p id="receiverStampReadiness" class="stamp-readiness" role="status"></p>' : ''}
           <div><input type="text" id="workflowStampName" value="${escapeAttr(actor)}" placeholder="${status==='sender_approved'?'氏名':'承認者の氏名を入力'}" autocomplete="${status==='sender_approved'?'name':'off'}" maxlength="80"><button type="button" class="btn btn-primary" ${status==='sender_approved' ? 'id="receiverStampButton"' : ''} ${stamping ? 'disabled' : ''} onclick="${next[2]}">${stamping ? '保存中...' : next[1]}</button></div>
         </div>` : ''}
-        <div class="workflow-stamps">${workflowStampEntries(item).map((stamp,index)=>`<div class="workflow-stamp ${stamp.name ? 'is-stamped' : ''} ${index===stage+1 && next ? 'is-next' : ''}">
+        <div class="workflow-stamps">${workflowStampEntries(item).map((stamp,index)=>`<div class="workflow-stamp ${stamp.name ? 'is-stamped' : ''} ${index===stage+1+(hasDepartmentRoute(item) && stage>0?item.workflowIndex*2:0) && next ? 'is-next' : ''}">
           <div class="stamp-role"><small>${escapeHtml(stamp.department)}</small><strong>${index+1}. ${escapeHtml(stamp.role)}</strong></div>
           <div class="stamp-seal"><span class="stamp-name">${escapeHtml(stamp.name || (index===0 ? '氏名未記録' : '未押印'))}</span><time>${stamp.name ? escapeHtml(stampDate(stamp.at)) : '―'}</time></div>
-          <div class="stamp-department">${escapeHtml(index<2 ? item.planneddepartment || '-' : item.department || '-')}</div>
+          <div class="stamp-department">${escapeHtml(hasDepartmentRoute(item)?stamp.department:index<2 ? item.planneddepartment || '-' : item.department || '-')}</div>
         </div>`).join('')}</div>
         </section>`;
       updateReceiverStampReadiness();
     }
 
+    function renderRouteAudit(item){
+      if(!hasDepartmentRoute(item))return '';
+      return item.workflowDepartments.map((name,index)=>{
+        if(index===item.workflowIndex)return '';
+        const step=routeStepRecord(item,index);
+        return `<details class="route-audit"><summary>${escapeHtml(name)} / ${step.receiverApprovedBy?'承認済み': '未回覧'}</summary><ul>${(step.checklistItems || []).map(x=>`<li>${escapeHtml(x.label)}：${({ok:'確認済み',na:'該当なし',ng:'NG'})[checklistResult(x,'receiver')] || '未確認'}</li>`).join('')}</ul>${step.workflowComment?`<p>所見：${escapeHtml(step.workflowComment)}</p>`:''}</details>`;
+      }).join('');
+    }
+    async function saveRoutePatch(expected,fields){
+      return runTransaction(db,async tx=>{
+        const ref=doc(db,'changepoints',expected._id),snap=await tx.get(ref),latest=snap.exists()?snap.data():null;
+        if(!latest || boardCompleted(latest) || boardCanceled(latest) || workflowRouteToken(latest)!==workflowRouteToken(expected) || approvalStatusOf(latest)!==approvalStatusOf(expected))throw new Error('回覧状況が変更されています。開き直してください。');
+        tx.update(ref,fields);
+      });
+    }
     window.setWorkflowCommentDraft = function(value){
       if (currentDetailItem?._id) workflowCommentDrafts.set(currentDetailItem._id,value);
       updateReceiverStampReadiness();
@@ -4017,7 +4126,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       input.disabled = true;
       if (button){ button.disabled=true; button.textContent='保存中...'; }
       try{
-        await updateDoc(doc(db,'changepoints',item._id), {workflowComment:value,workflowCommentBy:who,workflowCommentAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:who});
+        const fields={workflowComment:value,workflowCommentBy:who,workflowCommentAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:who};
+        if(hasDepartmentRoute(item))await saveRoutePatch(item,fields);else await updateDoc(doc(db,'changepoints',item._id),fields);
         workflowCommentDrafts.delete(item._id);
         if (currentDetailItem?._id === item._id){
           currentDetailItem = {...currentDetailItem,workflowComment:value,workflowCommentBy:who,workflowCommentAt:new Date()};
@@ -4043,7 +4153,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
 
     async function saveChecklist(items){
       if (!currentDetailItem?._id) return;
-      await updateDoc(doc(db, 'changepoints', currentDetailItem._id), { checklistItems: items, updatedAt: serverTimestamp() });
+      const expected=currentDetailItem,fields={checklistItems:items,updatedAt:serverTimestamp()};
+      if(hasDepartmentRoute(expected))await saveRoutePatch(expected,fields);else await updateDoc(doc(db, 'changepoints', expected._id),fields);
       currentDetailItem = { ...currentDetailItem, checklistItems: items };
       renderApprovalWorkflow(currentDetailItem);
     }
@@ -4052,6 +4163,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       if (role !== 'receiver' || !['sender_approved','receiver_confirmed'].includes(approvalStatusOf(currentDetailItem))) return;
       if (!getRecordChecklist(currentDetailItem).some(x=>x.key===key) || !['','ok','ng','na'].includes(result)) return;
       const id=currentDetailItem._id;
+      const expectedRoute=workflowRouteToken(currentDetailItem);
       const pending=window.setApprovalResult.pending ||= new Map();
       // Serialize rapid taps while merging only this judgment into the latest record.
       const operation=(pending.get(id) || Promise.resolve()).then(async()=>{
@@ -4059,6 +4171,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
           const ref=doc(db,'changepoints',id),snapshot=await tx.get(ref);
           if(!snapshot.exists())throw new Error('対象が見つかりません。');
           const latest=snapshot.data();
+          if(workflowRouteToken(latest)!==expectedRoute)throw new Error('回覧先が変更されています。開き直してください。');
           if(latest.type==='sudden' || !['sender_approved','receiver_confirmed'].includes(approvalStatusOf(latest)) || boardCompleted(latest) || boardCanceled(latest))throw new Error('状態が変更されています。開き直してください。');
           const items=getRecordChecklist(latest).map(x=>({...x})),item=items.find(x=>x.key===key);
           if(!item)throw new Error('チェック項目が変更されています。');
@@ -4092,7 +4205,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const excludedItems = Array.isArray(currentDetailItem.excludedChecklistItems) ? [...currentDetailItem.excludedChecklistItems] : [];
       excludedItems.push({ ...target, excludedBy:getActorName(), excludedAtLocal:new Date().toISOString() });
       try{
-        await updateDoc(doc(db, 'changepoints', currentDetailItem._id), { checklistItems:items, excludedChecklistItems:excludedItems, updatedAt:serverTimestamp(), updatedBy:getActorName() });
+        const expected=currentDetailItem,fields={checklistItems:items,excludedChecklistItems:excludedItems,updatedAt:serverTimestamp(),updatedBy:getActorName()};
+        if(hasDepartmentRoute(expected))await saveRoutePatch(expected,fields);else await updateDoc(doc(db, 'changepoints', expected._id),fields);
         currentDetailItem = { ...currentDetailItem, checklistItems:items, excludedChecklistItems:excludedItems };
         renderApprovalWorkflow(currentDetailItem);
       }catch(e){ console.error(e); alert('対象外の保存に失敗しました'); }
@@ -4108,7 +4222,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const items = getRecordChecklist(currentDetailItem);
       if (!items.some(x => x.key === checkItem.key || (checkItem.masterId && x.masterId === checkItem.masterId))) items.push({ ...checkItem, senderResult:'', receiverResult:'', senderChecked:false, receiverChecked:false });
       try{
-        await updateDoc(doc(db, 'changepoints', currentDetailItem._id), { checklistItems:items, excludedChecklistItems:excludedItems, updatedAt:serverTimestamp(), updatedBy:getActorName() });
+        const expected=currentDetailItem,fields={checklistItems:items,excludedChecklistItems:excludedItems,updatedAt:serverTimestamp(),updatedBy:getActorName()};
+        if(hasDepartmentRoute(expected))await saveRoutePatch(expected,fields);else await updateDoc(doc(db, 'changepoints', expected._id),fields);
         currentDetailItem = { ...currentDetailItem, checklistItems:items, excludedChecklistItems:excludedItems };
         renderApprovalWorkflow(currentDetailItem);
       }catch(e){ console.error(e); alert('対象への復元に失敗しました'); }
@@ -4118,7 +4233,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const allowed = ['specialHandlingStatus','specialNotes','qualityComment','engineeringComment','continuedManagementRequired','managementUntil','relatedReviewCompleted'];
       if (!currentDetailItem?._id || !allowed.includes(field) || approvalStatusOf(currentDetailItem) === 'approved') return;
       try{
-        await updateDoc(doc(db, 'changepoints', currentDetailItem._id), { [field]:value, updatedAt:serverTimestamp(), updatedBy:getActorName() });
+        const expected=currentDetailItem,fields={[field]:value,updatedAt:serverTimestamp(),updatedBy:getActorName()};
+        if(hasDepartmentRoute(expected))await saveRoutePatch(expected,fields);else await updateDoc(doc(db, 'changepoints', expected._id),fields);
         currentDetailItem = { ...currentDetailItem, [field]:value };
       }catch(e){ console.error(e); alert('運用確認の保存に失敗しました'); }
     };
@@ -4146,15 +4262,16 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       if (!allRoleChecksDone(items, 'receiver')){ workflowNotice('対応者チェックをすべて合格または該当なしにしてください。NGは対応後に再判定が必要です', 'checks'); return; }
       const who = readStampName();
       if (!who) return;
-      const actual = {actualSwitchDate:document.getElementById('actualSwitchDate')?.value || '',actualSwitchTime:document.getElementById('actualSwitchTime')?.value || ''};
+      const expected = currentDetailItem;
+      const actual = workflowNeedsSwitchDate(expected) ? {actualSwitchDate:document.getElementById('actualSwitchDate')?.value || '',actualSwitchTime:document.getElementById('actualSwitchTime')?.value || ''} : {actualSwitchDate:expected.actualSwitchDate || '',actualSwitchTime:expected.actualSwitchTime || ''};
       try{ validateActualSwitch(actual.actualSwitchDate,actual.actualSwitchTime); }
       catch(error){ workflowNotice(error.message,'actual-switch'); return; }
       actualSwitchDrafts.set(id,actual);
-      if (!confirm(`実際の切替日時：${actualSwitchLabel(actual)}\n${who} さんの発生部署対応スタンプを登録しますか？`)) return;
+      if (!confirm(`実際の切替日時：${actualSwitchLabel(actual)}\n${workflowDepartment(expected)} / ${who} さんの対応スタンプを登録しますか？`)) return;
       receiverStampSaves.add(id);
       renderApprovalWorkflow(currentDetailItem);
       try{
-        const saved = await saveReceiverStamp(id,who,actual);
+        const saved = await saveReceiverStamp(id,who,actual,expected);
         actualSwitchDrafts.delete(id);
         if (currentDetailItem?._id === id) currentDetailItem = saved;
       }catch(e){ console.error(e); alert('確認の登録に失敗しました: ' + e.message); }
@@ -4174,7 +4291,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       if(kind==='unplanned')return null;
       if(item.type==='sudden' || !(item.type==='planned' || item.workflowManaged===true))return null;
       if(kind==='sender' && approvalStatusOf(item)==='draft')return {role:'発信部署の承認',department:item.planneddepartment || '-'};
-      if(kind==='receiver' && approvalStatusOf(item)==='receiver_confirmed')return {role:'発生部署の最終承認',department:item.department || '-'};
+      if(kind==='receiver' && approvalStatusOf(item)==='receiver_confirmed')return {role:!hasDepartmentRoute(item)?'発生部署の最終承認':isFinalWorkflowDepartment(item)?'最終部署の承認':'対応部署の承認',department:workflowDepartment(item) || '-'};
       return null;
     }
     function openStampApproval(kind){
@@ -4197,7 +4314,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       document.getElementById('stampApprovalDialog').innerHTML=`<h2 id="stampApprovalTitle">承認の確認</h2>
         <strong>${escapeHtml(s.target.role)}</strong>
         <dl><dt>承認部署</dt><dd>${escapeHtml(s.target.department)}</dd><dt>ライン</dt><dd>${escapeHtml(item.lineName || '-')}</dd><dt>整理No.</dt><dd>${escapeHtml(item.serialNo || '-')}</dd><dt>変化点内容</dt><dd>${escapeHtml(item.content || '-')}</dd><dt>対応者</dt><dd>${escapeHtml(item.receiverConfirmedBy || item.postCheckedBy || '未対応')}</dd></dl>
-        <p>承認者</p><p class="approval-confirm-name">${escapeHtml(s.name)}</p><p>${s.kind==='sender'?'発信部署の承認スタンプを登録します。':'承認スタンプを登録し、この変化点を完了にします。'}</p>
+        <p>承認者</p><p class="approval-confirm-name">${escapeHtml(s.name)}</p><p>${s.kind==='sender'?'発信部署の承認スタンプを登録します。':isFinalWorkflowDepartment(item)?'承認スタンプを登録し、この変化点を完了にします。':'承認スタンプを登録し、次の部署へ回覧します。'}</p>
         <p id="stampApprovalError" role="alert" style="color:#a33832;margin:12px 0;">${escapeHtml(s.error)}</p>
         <div class="confirm-modal-buttons"><button type="button" id="stampApprovalCancel" class="btn btn-secondary" ${s.busy?'disabled':''} onclick="closeStampApproval()">キャンセル</button><button type="button" id="stampApprovalCommit" class="btn btn-primary" ${s.busy?'disabled':''} onclick="commitStampApproval()">${s.busy?'保存中...':'この内容で承認する'}</button></div>`;
     }
@@ -4207,17 +4324,39 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       document.getElementById('stampApprovalDialog').close();
       return true;
     };
+    function routeApprovalFields(item,kind,who){
+      if(!hasDepartmentRoute(item)) return {};
+      validateDepartmentRoute(item);
+      if(kind==='sender')return {workflowRequestAt:serverTimestamp()};
+      const index=item.workflowIndex,key='step_'+index;
+      const step={...item.workflowSteps[key],checklistItems:getRecordChecklist(item),excludedChecklistItems:item.excludedChecklistItems || [],
+        receiverConfirmedBy:item.receiverConfirmedBy || '',receiverConfirmedAt:item.receiverConfirmedAt || null,
+        receiverApprovedBy:who,receiverApprovedAt:serverTimestamp(),workflowComment:item.workflowComment || '',
+        workflowCommentBy:item.workflowCommentBy || '',workflowCommentAt:item.workflowCommentAt || null};
+      const fields={workflowSteps:{...item.workflowSteps,[key]:step}};
+      if(!isFinalWorkflowDepartment(item)){
+        const next=item.workflowSteps['step_'+(index+1)];
+        Object.assign(fields,{workflowIndex:index+1,approvalStatus:'sender_approved',switchStatus:item.switchStatus || 'scheduled',
+          checklistItems:next.checklistItems,excludedChecklistItems:next.excludedChecklistItems || [],
+          receiverConfirmedBy:null,receiverConfirmedAt:null,receiverApprovedBy:null,receiverApprovedAt:null,
+          completedBy:null,completedAt:null,workflowComment:'',workflowCommentBy:'',workflowCommentAt:null,workflowRequestAt:serverTimestamp()});
+      }
+      return fields;
+    }
     async function savePlannedApproval(item,kind,who,comment){
       return runTransaction(db,async tx=>{
         const ref=doc(db,'changepoints',item._id),snap=await tx.get(ref);
         if(!snap.exists())throw new Error('対象が見つかりません。');
         const latest={...snap.data(),_id:item._id},target=approvalScreenTarget(latest,kind);
+        validateDepartmentRoute(latest);
+        if(workflowRouteToken(latest)!==workflowRouteToken(item))throw new Error('回覧先が変更されています。開き直してください。');
         if(!target || target.department!==approvalScreenTarget(item,kind)?.department || latest.content!==item.content || latest.lineName!==item.lineName || latest.serialNo!==item.serialNo || latest.receiverConfirmedBy!==item.receiverConfirmedBy)throw new Error('状態または内容が変更されています。画面を開き直して確認してください。');
         const fields={...comment,...(comment.workflowCommentAt?{workflowCommentAt:serverTimestamp()}:{}),updatedBy:who,updatedAt:serverTimestamp(),
           ...(kind==='sender'?{approvalStatus:'sender_approved',senderApprovedBy:who,senderApprovedAt:serverTimestamp()}:
-          {approvalStatus:'approved',switchStatus:'completed',receiverApprovedBy:who,receiverApprovedAt:serverTimestamp(),completedBy:who,completedAt:serverTimestamp()})};
+          {approvalStatus:'approved',switchStatus:'completed',receiverApprovedBy:who,receiverApprovedAt:serverTimestamp(),completedBy:who,completedAt:serverTimestamp()}),
+          ...routeApprovalFields({...latest,...comment},kind,who)};
         tx.update(ref,fields);
-        return {...latest,...fields,...(kind==='sender'?{senderApprovedAt:new Date()}:{receiverApprovedAt:new Date(),completedAt:new Date()})};
+        return {...latest,...fields,...(kind==='sender'?{senderApprovedAt:new Date()}:fields.approvalStatus==='approved'?{receiverApprovedAt:new Date(),completedAt:new Date()}:{})};
       });
     }
     window.commitStampApproval=async function(){
@@ -4227,6 +4366,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       s.busy=true;s.error='';renderStampApproval();
       try{
         const saved=s.kind==='unplanned'?await approveUnplannedRecord(s.item._id,s.item.postCheckRevision || 0,s.name,s.item):await savePlannedApproval(s.item,s.kind,s.name,stampCommentFields(s.name));
+        if(workflowRouteToken(saved)!==workflowRouteToken(s.item)){workflowCommentDrafts.delete(saved._id);actualSwitchDrafts.delete(saved._id);}
         if(quickApprovalId===s.item._id)quickApprovalReceipt={id:s.item._id,name:s.name,role:s.target.role};
         if(currentDetailItem?._id===s.item._id){currentDetailItem=saved;renderApprovalWorkflow(saved);}
         s.busy=false;window.closeStampApproval();
@@ -4256,14 +4396,15 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const unplanned = item.type === 'sudden';
       const managed = unplanned || item.type === 'planned' || item.workflowManaged === true;
       const items = managed ? getRecordChecklist(item) : (Array.isArray(item.checklistItems) ? item.checklistItems : []);
-      const cardStatus = unplanned ? boardStatus(item) : managed ? approvalStatusLabel(approvalStatusOf(item)) : boardStatus(item);
+      const cardStatus = unplanned ? boardStatus(item) : managed ? workflowStateLabel(item) : boardStatus(item);
       const resultCheckbox = x => {
         const result = checklistResult(x, 'receiver');
         const note = result === 'ng' ? 'NG' : result === 'na' ? '該当なし' : '';
         const label = `${x.label || '確認項目'}：${note || (result === 'ok' ? '確認済み' : '未確認')}`;
         return `<span class="ticket-check"><input type="checkbox" class="ticket-checkbox" disabled${result === 'ok' ? ' checked' : ''} aria-label="${escapeAttr(label)}">${note ? `<span>${note}</span>` : ''}</span>`;
       };
-      const activeCheckRows = items.length ? items.map(x => `<tr><td>${escapeHtml(x.label || '')}${unplanned && x.criteria ? '<br>'+escapeHtml(x.criteria) : ''}</td>${unplanned ? '' : `<td>${escapeHtml(x.criteria || '-')}</td>`}<td>${resultCheckbox(x)}</td></tr>`).join('') : '<tr><td colspan="3">チェック項目なし</td></tr>';
+      const checkRow=x=>`<tr><td>${escapeHtml(x.label || '')}${unplanned && x.criteria ? '<br>'+escapeHtml(x.criteria) : ''}</td>${unplanned ? '' : `<td>${escapeHtml(x.criteria || '-')}</td>`}<td>${resultCheckbox(x)}</td></tr>`;
+      const activeCheckRows = hasDepartmentRoute(item) ? item.workflowDepartments.map((name,index)=>`<tr><th colspan="3">${escapeHtml(name)}</th></tr>`+(routeStepRecord(item,index).checklistItems || []).map(checkRow).join('')).join('') : items.length ? items.map(checkRow).join('') : '<tr><td colspan="3">チェック項目なし</td></tr>';
       const checks = activeCheckRows + (managed ? `<tr><td colspan="${unplanned?2:3}"><b>実際の切替日時：</b>${escapeHtml(actualSwitchLabel(item))}（日本時間）</td></tr>` : '');
       const cardColors = { '設備':['#22c55e','グリーン'], '金型':['#ffffff','ホワイト'], '方法':['#f9a8d4','ピンク'], '材料':['#facc15','イエロー'], '人':['#fb923c','オレンジ'] };
       const [cardColor, cardColorName] = Object.hasOwn(cardColors,item.category)?cardColors[item.category]:['#e2e8f0',item.category?'追加分類':'指定なし'];
@@ -4324,6 +4465,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         .card-slot{width:194mm;height:137mm;position:relative;overflow:hidden;break-inside:avoid;page-break-inside:avoid}
         .ticket{--print-size:14px;position:relative;height:137mm;border:1.5px solid #111;border-top:3mm solid var(--card-color);padding:2mm 3mm;display:flex;flex-direction:column;gap:1.2mm;font-size:var(--print-size);line-height:1.3;overflow-wrap:anywhere;page-break-inside:avoid}
         .ticket>*{flex-shrink:0;min-width:0}
+        .ticket:not(.unplanned-ticket) .sign{grid-template-columns:repeat(4,minmax(0,1fr)) !important}
         .cut{height:4mm;border-top:1px dashed #555;text-align:center;font-size:9px;color:#555}
         .ticket header{display:flex;justify-content:space-between;align-items:flex-start;gap:3mm;border-bottom:2px solid #111;padding-bottom:1mm;margin-right:59mm;min-height:11mm}
         .ticket header strong{font-size:22px;margin-right:10px}
@@ -4721,6 +4863,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     const editableChangeLabels = {planneddepartment:'発信部署',category:'分類',department:'発生部署',lineName:'ライン',processName:'工程',serialNo:'整理No',content:'変化点内容',occurrenceDate:'実施予定日・実施日',occurrenceTime:'発生時刻',lot:'対象ロット',document:'関連資料'};
     function buildContentEdit(latest, original, values, who) {
       if (!latest || latest.type !== original.type) throw new Error('状態が変更されています。開き直してください。');
+      if(hasDepartmentRoute(latest) && (values.planneddepartment!==latest.planneddepartment || values.department!==latest.department))throw new Error('複数部署回覧の発信・発生部署は変更できません。');
       const fields = {}, changes = [];
       for (const [key,label] of Object.entries(editableChangeLabels)) {
         if (String(latest[key] || '') !== String(original[key] || '')) throw new Error('内容が他の利用者によって変更されています。開き直してください。');

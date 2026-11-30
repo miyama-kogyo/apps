@@ -116,6 +116,16 @@ Firebaseの読み取り回数は別途発生し、既存アプリと同じ利用
 - https://developers.google.com/apps-script/guides/triggers/installable?hl=ja
 - https://firebase.google.com/docs/firestore/use-rest-api
 - https://cloud.google.com/firestore/native/docs/security/iam
+# 最大5部署の順次回覧（2026-12-01）
+
+- 計画変化点の登録時に発信部署・発生部署に加えて最大3部署を追加する。回覧順と各追加部署の確認項目を登録する。追加しない既存2部署の方式と計画外の品管チェックは従来どおり。
+- `workflowVersion=department_route_v1`、`workflowDepartments`（発生部署から順に最大4部署）、`workflowIndex`、`workflowSteps` に部署別記録を保持する。各対応部署がチェック・対応スタンプ・上司承認を順番に行う。最後の承認だけ `approved/completed` とする。
+- 実際の切替日時は最初の発生部署が入力。後続部署では引き継いで表示し、変更しない。承認済み部署のチェック結果・氏名・日時・所見は保持する。
+- 次部署へ進んだ時の `workflowRequestAt` を既存5分ポーリングで取得。`route_response` / `CURSOR_ROUTE_RESPONSE` を用い、現在の対応部署の「展開先」にチェック・スタンプ依頼を送る。古い未処理イベントは状態と日時を再確認し破棄する。
+- 対応スタンプ後の承認依頼、期限超過メールは現在の回覧先部署へ送る。最終完了通知は発信部署の通知先。内容変更通知は回覧する全部署の承認先と発信部署の通知先。
+- `WorkflowRouteNotification.gs` を同じApps Scriptプロジェクトに追加し、`Code.gs`・`ContentChangeNotification.gs` も保存する。既存トリガー・開始日時・送信履歴・他アプリの設定は変更しない。
+- 登録後の回覧先変更・既存案件の自動移行は行わない。データベースの許可ルールも変更しない。
+
 # 内容変更通知（2026-11-24）
 
 - 内容編集ではチェック結果・承認スタンプ・進行状況・実際の切替日時を維持する。分類を変更しても既存チェック項目を置き換えない。計画区分は編集時に変更不可。

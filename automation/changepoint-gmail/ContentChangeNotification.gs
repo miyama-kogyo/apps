@@ -1,6 +1,6 @@
 // Content edits never create a new approval request or reset workflow stamps.
 function resolveContentChangeRecipient(item, departments) {
-  const addresses = [], names = [...new Set([item.planneddepartment,item.department])];
+  const addresses = [], names = [...new Set([item.planneddepartment,...routeDepartmentNames(item)])];
   names.forEach(name => {
     const matches = departments.filter(d => d.name === name);
     if (!name || matches.length !== 1) throw new Error('変更通知の部署が未登録、または重複しています: ' + (name || '未設定'));
