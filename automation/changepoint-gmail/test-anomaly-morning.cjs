@@ -1,10 +1,16 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const source = fs.readFileSync(__dirname + '/AnomalyMorningDigest.gs', 'utf8');
 function setup() {
-  const props = {}, sends = [], triggers = [];
+  const props = {}, sends = [], triggers = [], charts = [];
+  const blob = {setName(){return this;},getBytes(){return [1,2,3];}};
+  const builder = () => {
+    const chart = {columns:[],rows:[],options:{},addColumn(type,name){this.columns.push(name);return this;},addRow(row){this.rows.push(row);return this;},setDataTable(data){this.data=data;return this;},setDimensions(){return this;},setColors(colors){this.colors=colors;return this;},setLegendPosition(){return this;},setOption(key,value){this.options[key]=value;return this;},setBackgroundColor(){return this;},build(){charts.push(this);return {getAs:()=>blob};}};
+    return chart;
+  };
   let now = '2026-11-30T21:01:00Z', quota = 50, fail = false, recipients = ['ysugimoto@miyama-unitec.co.jp'];
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
   const c = {Date: Clock, console: {log() {}}, verifyNotifierOwner() {}, decodeDocument: d => d,
+    Charts:{ColumnType:{STRING:'string',NUMBER:'number'},Position:{BOTTOM:'bottom'},newDataTable:builder,newLineChart:builder},
     notifierProperties: () => ({getProperty: k => props[k] || null, setProperty: (k,v) => {props[k] = v;}, deleteProperty: k => {delete props[k];}}),
     firestoreRead: (path, body) => body ? [] : {recipients},
     Utilities: {formatDate(date, zone, format) {const iso = new Date(date.getTime() + 9 * 3600000).toISOString(); return format === 'H' ? String(Number(iso.slice(11,13))) : format === 'yyyy-MM-dd' ? iso.slice(0,10) : iso.slice(0,16).replace('T',' ');}},
@@ -14,8 +20,9 @@ function setup() {
   };
   vm.createContext(c); vm.runInContext(source, c);
   const report = {today:'2026-12-01',previous:'2026-11-30',months:['2026-12'],counts:{'2026-12':{'1G':0,'3G':0,'4G':0,'5G':0}},daily:[],changes:[],collectedAt:now};
+  const collect = c.morningCollect;
   c.morningCollect = () => report;
-  return {c, props, sends, triggers, report, set now(v) {now=v;}, set quota(v) {quota=v;}, set fail(v) {fail=v;}, set recipients(v) {recipients=v;}};
+  return {c, props, sends, triggers, charts, report, collect, set now(v) {now=v;}, set quota(v) {quota=v;}, set fail(v) {fail=v;}, set recipients(v) {recipients=v;}};
 }
 const t = setup();
 assert.equal(t.c.morningPreviousDay('2026-11-30'), '2026-11-27');
@@ -60,3 +67,31 @@ for (const mode of ['empty','quota','read','send']) {
 }
 {const s=setup();s.c.sendAnomalyMorningTrial20261127();s.c.sendAnomalyMorningTrial20261127();assert.equal(s.sends.length,1);assert.equal(s.sends[0].to,'ysugimoto@miyama-unitec.co.jp');assert.match(s.sends[0].subject,/試験配信/);assert.equal(s.props.ANOMALY_MORNING_ENABLED,undefined);}
 console.log('PASS: calendar, topics, duration, plans, email validation, start day, weekdays/time window, recipient changes/removal, quota, failed reads, uncertain/duplicate sends, trial isolation');
+{
+  const s=setup();
+  s.c.morningReadRange=(collection,field,from)=>{
+    if(collection==='anomalies')return [{department:'品質',occurrenceDate:'2026-11-27'},{department:'金型技術',occurrenceDate:'2026-11-27'}];
+    if(from==='2026-11-30')return [];
+    const items=[
+      {_name:'one',department:'1G',type:'planned',occurrenceDate:'2026-11-27',actualSwitchDate:'2026-11-27',approvalStatus:'approved',content:'<script>alert(1)</script>'},
+      {_name:'two',department:'品質',type:'sudden',occurrenceDate:'2026-11-27',content:'計画外内容'},
+      {_name:'later',department:'1G',type:'planned',occurrenceDate:'2026-11-27',actualSwitchDate:'2026-11-28'},
+      {_name:'earlier',department:'金型技術',type:'planned',occurrenceDate:'2026-11-25',actualSwitchDate:'2026-11-27'}
+    ];
+    return items.filter(item=>item[field]==='2026-11-27');
+  };
+  const r=s.collect('2026-11-30','2026-11-27');
+  assert.equal(r.counts['2026-11']['品質'],1);assert.equal(r.counts['2026-11']['金型技術'],1);
+  assert.equal(r.previousChanges.length,3);assert.equal(r.previousChanges.filter(x=>x._name==='one').length,1);
+  assert.equal(s.c.morningChangeStatus(r.previousChanges.find(x=>x._name==='one')),'完了');
+  assert.equal(s.c.morningChangeDate({type:'sudden',occurrenceDate:'2026-11-27',actualSwitchDate:'2026-11-28'}),'2026-11-27');
+  const message=s.c.morningMessage(r,false);
+  assert.match(message.body,/品質: 1件/);assert.match(message.body,/金型技術: 1件/);
+  assert.match(message.body,/【前日の変化点】/);assert.match(message.body,/【本日予定の変化点】/);
+  assert.match(message.htmlBody,/cid:monthlyAnomalies/);assert.ok(message.inlineImages.monthlyAnomalies);
+  assert.ok(!message.htmlBody.includes('<script>'));assert.match(message.htmlBody,/&lt;script&gt;/);
+  const chart=s.charts.at(-1);assert.equal(chart.data.columns.length,7);assert.equal(new Set(chart.colors).size,6);assert.equal(chart.data.rows.length,12);
+  assert.equal(chart.data.rows.at(-1)[5],1);assert.equal(chart.data.rows.at(-1)[6],1);
+}
+{const s=setup();s.props.ANOMALY_MORNING_START_DAY='2026-01-01';s.props.ANOMALY_MORNING_ENABLED='true';s.c.morningMonthlyChart=()=>{throw Error('chart failure');};assert.throws(()=>s.c.pollAnomalyMorningDigest(),/chart failure/);assert.equal(s.sends.length,0);assert.equal(s.props['ANOMALY_MORNING_JOB_2026-12-01'],undefined);}
+console.log('PASS: six departments, chart series/colors/inline PNG, HTML escaping, previous change dates/deduplication/status, rendering failure before send');
