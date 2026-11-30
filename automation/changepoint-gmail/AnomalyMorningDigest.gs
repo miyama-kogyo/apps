@@ -269,6 +269,15 @@ function sendAnomalyMorningTrial20261127V2() {
     console.log(notifierProperties().getProperty(key));
   } finally { lock.releaseLock(); }
 }
+function sendAnomalyMorningTrial20261127V3() {
+  verifyNotifierOwner();
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const key = 'ANOMALY_MORNING_TRIAL_2026-11-27_YS_V3';
+    if (!notifierProperties().getProperty(key)) morningSend(morningCollect('2026-11-30', '2026-11-27'), ['ysugimoto@miyama-unitec.co.jp'], key, true);
+    console.log(notifierProperties().getProperty(key));
+  } finally { lock.releaseLock(); }
+}
 function showAnomalyMorningStatus() {
   verifyNotifierOwner();
   const props = notifierProperties();
