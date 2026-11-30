@@ -238,8 +238,19 @@ service cloud.firestore {
       allow read, create, update, delete: if canUseChangePointApp()
         && ['department', 'line', 'changeChecklist', 'changeDistribution'].hasAny([masterId]);
     }
-    match /{document=**} {
-      allow read, write: if canUseApp();
+    // Dedicated email recipients: never covered by the general app fallback.
+    match /anomalyMorningPrivate/{documentId} {
+      allow read: if documentId == 'settings' && isAdminEmail();
+      allow update: if documentId == 'settings' && isAdminEmail()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recipients', 'revision', 'updatedAt', 'updatedBy'])
+        && request.resource.data.recipients is list
+        && request.resource.data.recipients.size() <= 50
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
+    match /{collection}/{document=**} {
+      allow read, write: if collection != "anomalyNoticePrivate" && collection != "anomalyMorningPrivate" && canUseApp();
     }
   }
 }

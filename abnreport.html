@@ -1316,6 +1316,23 @@
     <div id="notifications" class="tab-content"><div id="notificationHost"></div></div>
     <div id="master" class="tab-content">
       <h2 style="margin-bottom:16px;color:#667eea;">⚙️ マスタ管理</h2>
+      <section id="morningMailSection" hidden style="padding:18px 0;border-bottom:1px solid #ddd;margin-bottom:18px;">
+        <h3 style="font-size:1.05rem;margin-bottom:12px;">朝の異常トピックス配信先</h3>
+        <div style="color:#555;margin-bottom:12px;">平日 6:00頃 / 1G・3G・4G・5G</div>
+        <label for="morningMailEmail">メールアドレス</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px;">
+          <input id="morningMailEmail" type="email" autocomplete="email" maxlength="254" placeholder="user@example.com" style="flex:1;min-width:180px;padding:10px;">
+          <button type="button" id="morningMailAdd" class="btn btn-primary" style="width:auto;margin:0;">追加</button>
+          <button type="button" id="morningMailReload" class="btn btn-secondary" style="width:auto;margin:0;">再読み込み</button>
+        </div>
+        <div id="morningMailList"></div>
+        <div id="morningMailMessage" role="status" aria-live="polite" style="margin-top:10px;overflow-wrap:anywhere;"></div>
+      </section>
+      <style>
+        .morning-mail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee;}
+        .morning-mail-row span{min-width:0;overflow-wrap:anywhere;}
+        .morning-mail-row button{flex-shrink:0;}
+      </style>
 
       <!-- ===== 端末管理セクション（管理者のみ表示） ===== -->
       <div id="deviceManageSection" style="display:none;background:#fff;padding:18px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1);margin-bottom:16px;border-left:4px solid #667eea;">
@@ -1625,6 +1642,7 @@ document.getElementById('shareOpenRepair')?.addEventListener('click', ()=>{
     doc, deleteDoc, serverTimestamp, where, limit, startAfter,getDoc,runTransaction,FieldPath
   } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
   import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
+  import { createMorningSettings } from './assets/anomaly-morning-settings.js?v=1';
 
   // ページング設定
   const PAGE_SIZE = 25;
@@ -1728,6 +1746,7 @@ const ADMIN_EMAILS = [
   'motsu922@icloud.com',
   'miyama.firebase@gmail.com'
 ];
+const morningSettings = createMorningSettings({db, auth, doc, getDoc, runTransaction, serverTimestamp, adminEmails: ADMIN_EMAILS});
 
 function canUseAbnreportWithUser(user){
   if (!user || user.isAnonymous) return false;
@@ -2420,6 +2439,7 @@ onAuthStateChanged(auth, async (user)=>{
 
       // 3) UI反映
       applyRoleUi(role);
+      morningSettings.show();
 
       // 4) 画面表示 & 起動
       gate.style.display='none';
@@ -2440,6 +2460,7 @@ onAuthStateChanged(auth, async (user)=>{
     notificationController?.clear();
     notificationAnnouncement.clear();
     sortingController.clear();
+    morningSettings.clear();
     gate.style.display='flex';
     signOutBtn.style.display='none';
   }
