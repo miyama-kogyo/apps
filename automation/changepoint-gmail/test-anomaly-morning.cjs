@@ -95,3 +95,5 @@ console.log('PASS: calendar, topics, duration, plans, email validation, start da
 }
 {const s=setup();s.props.ANOMALY_MORNING_START_DAY='2026-01-01';s.props.ANOMALY_MORNING_ENABLED='true';s.c.morningMonthlyChart=()=>{throw Error('chart failure');};assert.throws(()=>s.c.pollAnomalyMorningDigest(),/chart failure/);assert.equal(s.sends.length,0);assert.equal(s.props['ANOMALY_MORNING_JOB_2026-12-01'],undefined);}
 console.log('PASS: six departments, chart series/colors/inline PNG, HTML escaping, previous change dates/deduplication/status, rendering failure before send');
+{const s=setup();s.c.sendAnomalyMorningTrial20261127();const first=s.props['ANOMALY_MORNING_TRIAL_2026-11-27_YS'];s.c.sendAnomalyMorningTrial20261127V2();s.c.sendAnomalyMorningTrial20261127V2();assert.equal(s.sends.length,2);assert.equal(s.sends[1].to,'ysugimoto@miyama-unitec.co.jp');assert.ok(s.sends[1].inlineImages.monthlyAnomalies);assert.equal(s.props['ANOMALY_MORNING_TRIAL_2026-11-27_YS'],first);assert.equal(s.props.ANOMALY_MORNING_ENABLED,undefined);}
+console.log('PASS: authorized V2 resend once, original history and schedule preserved');
