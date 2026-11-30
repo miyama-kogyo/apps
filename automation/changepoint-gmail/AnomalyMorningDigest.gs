@@ -136,7 +136,7 @@ function morningMonthlyChart(report) {
 }
 function morningEscape(value) { return String(value).replace(/[&<>"']/g, character => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[character])); }
 function morningHtml(report, body) {
-  const start = body.indexOf('【月別件数推移】'), end = body.indexOf('【前日の異常トピックス】');
+  const start = body.indexOf('【月別件数推移】'), end = body.indexOf('【前日の変化点】');
   const text = value => value.split('\n').map(line => /^【/.test(line)
     ? '<h2 style="font-size:18px;margin:24px 0 10px;">' + morningEscape(line) + '</h2>'
     : '<div style="overflow-wrap:anywhere;">' + (morningEscape(line) || '<br>') + '</div>').join('');
@@ -154,9 +154,6 @@ function morningMessage(report, trial) {
     '対象部署: ' + ANOMALY_MORNING.groups.join('・'),
     '集計時刻: ' + Utilities.formatDate(new Date(report.collectedAt), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm') + ' JST', '',
     '【基本情報】', ...ANOMALY_MORNING.groups.map(group => group + ': ' + report.daily.filter(item => morningGroup(item) === group).length + '件'),
-    '', '【月別件数推移】（土日除外・発生日基準・当月は前日まで）',
-    '月 / ' + ANOMALY_MORNING.groups.join(' / '),
-    ...report.months.map(month => month + ' / ' + ANOMALY_MORNING.groups.map(group => report.counts[month][group] || 0).join(' / ')),
     '', '【前日の異常トピックス】',
     '自由記述のキーワードから抽出した候補を含みます。現在の保留・判断状況は原票で確認してください。'];
   const topics = report.daily.map(item => ({item: item, tags: morningTopics(item)})).filter(row => row.tags.length);
@@ -173,7 +170,11 @@ function morningMessage(report, trial) {
   });
   if (topics.length > 200) lines.push('トピックス' + topics.length + '件中200件を掲載。残りはアプリで確認してください。');
   lines.push('', '停止時間不明: ' + report.daily.filter(item => morningStop(item) === null).length + '件（再開時刻等の未入力。長時間停止の判定対象外）',
-    '停止時間は発生・再開の時分差です。翌日跨ぎは24時間以内として計算しています。', '', '【前日の変化点】 ' + report.previous,
+    '停止時間は発生・再開の時分差です。翌日跨ぎは24時間以内として計算しています。',
+    '', '【月別件数推移】（土日除外・発生日基準・当月は前日まで）',
+    '月 / ' + ANOMALY_MORNING.groups.join(' / '),
+    ...report.months.map(month => month + ' / ' + ANOMALY_MORNING.groups.map(group => report.counts[month][group] || 0).join(' / ')),
+    '', '【前日の変化点】 ' + report.previous,
     '計画は対応日（未入力なら予定日）、計画外は発生日を基準に表示。状態は集計時点の登録内容です。');
   const previousChanges = report.previousChanges || [];
   if (!previousChanges.length) lines.push('対象日の変化点はありません。');

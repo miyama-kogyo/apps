@@ -89,6 +89,10 @@ console.log('PASS: calendar, topics, duration, plans, email validation, start da
   assert.match(message.body,/品質: 1件/);assert.match(message.body,/金型技術: 1件/);
   assert.match(message.body,/【前日の変化点】/);assert.match(message.body,/【本日予定の変化点】/);
   assert.match(message.htmlBody,/cid:monthlyAnomalies/);assert.ok(message.inlineImages.monthlyAnomalies);
+  assert.ok(message.body.indexOf('【前日の異常トピックス】') < message.body.indexOf('【月別件数推移】'));
+  assert.ok(message.htmlBody.indexOf('【前日の異常トピックス】') < message.htmlBody.indexOf('cid:monthlyAnomalies'));
+  assert.ok(message.htmlBody.indexOf('停止時間不明:') < message.htmlBody.indexOf('cid:monthlyAnomalies'));
+  assert.ok(message.htmlBody.indexOf('cid:monthlyAnomalies') < message.htmlBody.indexOf('【前日の変化点】'));
   assert.ok(!message.htmlBody.includes('<script>'));assert.match(message.htmlBody,/&lt;script&gt;/);
   const chart=s.charts.at(-1);assert.equal(chart.data.columns.length,7);assert.equal(new Set(chart.colors).size,6);assert.equal(chart.data.rows.length,12);
   assert.equal(chart.data.rows.at(-1)[5],1);assert.equal(chart.data.rows.at(-1)[6],1);
