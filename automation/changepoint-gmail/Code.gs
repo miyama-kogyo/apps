@@ -589,7 +589,7 @@ function additionalInstructionsMessage(item, recipient) {
   return {to:recipient.email,name:'変化点管理',
     subject:('【変化点 次工程への連絡】'+(item.department || '-')+'の対応完了 / '+(item.lineName || '-')+' / 整理No '+(item.serialNo || '-')).replace(/[\r\n]/g,' ').slice(0,180),
     body:[recipient.name+' 各位','', '前工程（'+(item.department || '-')+'）の対応者チェック・対応スタンプが完了しました。下記の指示を確認し、対応をお願いします。',
-      '追加部署の対応・承認スタンプは不要です。前工程の上司承認完了を示す通知ではありません。','',
+      '',
       '発信部署: '+(item.planneddepartment || '-'),'対応した部署: '+(item.department || '-'),'対応者: '+item.receiverConfirmedBy,
       'ライン: '+(item.lineName || '-'),'工程: '+(item.processName || '-'),'整理No: '+(item.serialNo || '-'),
       '実際の切替日時: '+(item.actualSwitchDate || '-')+' '+(item.actualSwitchTime || '')+'（日本時間）',

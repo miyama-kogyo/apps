@@ -469,6 +469,7 @@ const destination=t.ctx.resolveDistributionRecipient(emailOnly,t.env.departments
 assert(destination.emails.includes('logistics@miyama-unitec.co.jp'));
 const emailBody=t.ctx.additionalInstructionsMessage({...emailOnly,receiverConfirmedBy:'First Worker'},destination).body;
 assert.match(emailBody,/対応／承認スタンプ不要/);assert.match(emailBody,/【物流G】/);assert.match(emailBody,/サンプル3個提出/);
+assert(!emailBody.includes('追加部署の対応・承認スタンプは不要です。'));assert(!emailBody.includes('前工程の上司承認完了を示す通知ではありません。'));
 assert.equal(t.ctx.resolveRecipient({...emailOnly,approvalStatus:'receiver_confirmed'},t.env.departments,'approval_request').email,'firstboss@miyama-unitec.co.jp');
 assert.equal(t.ctx.isDepartmentRoute(emailOnly),false);
 t.env.records=[emailOnly];t.ctx.pollApprovalNotifications();
