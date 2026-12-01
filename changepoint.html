@@ -4596,9 +4596,21 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     }
     async function previewBoxCard(){
       if(!boxCardItem||document.getElementById('boxDeliveryRequired').value!=='yes')return;
-      const w=window.open('','_blank');if(!w)return;
+      const w=openBoxLabelPreviewWindow(false);
       try{await renderBoxLabelWindow(w,{...boxCardItem,deliveryTrackingEnabled:true,boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim()},Number(document.getElementById('boxLabelCount').value),false);}
-      catch(error){w.close();document.getElementById('boxCardStatus').textContent=error.message;}
+      catch(error){document.getElementById('boxLabelPreviewDialog').close();document.getElementById('boxCardStatus').textContent=error.message;}
+    }
+    function openBoxLabelPreviewWindow(saved){
+      let dialog=document.getElementById('boxLabelPreviewDialog');
+      if(!dialog){
+        document.body.insertAdjacentHTML('beforeend',`<dialog id="boxLabelPreviewDialog" style="width:min(860px,calc(100% - 16px));height:94dvh;max-height:94dvh;margin:auto;padding:12px;border:0;border-radius:8px;"><div style="display:flex;align-items:center;gap:12px;margin-bottom:8px"><strong id="boxLabelPreviewTitle" style="flex:1">明示プレビュー</strong><button type="button" id="boxLabelPrintAgain" class="btn btn-primary" hidden>印刷</button><button type="button" id="boxLabelPreviewClose" class="btn btn-secondary">閉じる</button></div><iframe id="boxLabelPreviewFrame" title="QR付き初期流動明示" style="width:100%;height:calc(100% - 60px);border:1px solid #ddd;background:white"></iframe></dialog>`);
+        dialog=document.getElementById('boxLabelPreviewDialog');
+        document.getElementById('boxLabelPreviewClose').onclick=()=>dialog.close();
+        document.getElementById('boxLabelPrintAgain').onclick=()=>document.getElementById('boxLabelPreviewFrame').contentWindow.print();
+      }
+      document.getElementById('boxLabelPreviewTitle').textContent=saved?'QR付き初期流動明示':'明示プレビュー（未保存）';
+      document.getElementById('boxLabelPrintAgain').hidden=true;
+      dialog.showModal();return document.getElementById('boxLabelPreviewFrame').contentWindow;
     }
     async function renderBoxLabelWindow(w,item,count,print){
       w.document.title='明示を準備中';w.document.body.textContent='準備中';
@@ -4617,7 +4629,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         while(note.scrollHeight>note.clientHeight+1&&size>12){size--;note.style.fontSize=size+'px';}
         if(note.scrollHeight>note.clientHeight+1||card.scrollHeight>card.clientHeight+1)throw Error('明示の文字が枠に収まりません。見出し・連絡文を短くしてください。');
       }
-      if(print){w.focus();w.print();}
+      if(print){document.getElementById('boxLabelPrintAgain').hidden=false;w.focus();w.print();}
     }
     async function saveBoxCardSettings(print){
       if(boxCardSaving||!boxCardItem)return;
@@ -4627,8 +4639,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const fields={deliveryTrackingEnabled:enabled,deliveryNotificationTargets:Array.from(document.querySelectorAll('#boxDeliveryTargets input:checked'),x=>x.value),logisticsInstruction:document.getElementById('boxLogisticsInstruction').value.trim(),boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim(),deliverySettingsUpdatedBy:who,deliverySettingsUpdatedAt:serverTimestamp()};
       const printCount=Number(document.getElementById('boxLabelCount').value);
       if(print&&(!fields.boxLabelTitle||fields.boxLabelTitle.length>48||fields.boxLabelNote.length>160)){document.getElementById('boxCardStatus').textContent='明示の見出しは1～48文字、連絡文は160文字以内にしてください。';return;}
-      const w=print?window.open('','_blank'):null;
-      if(print&&!w){alert('印刷画面のポップアップを許可してください。');return;}
+      const w=print?openBoxLabelPreviewWindow(true):null;
       if(w){w.document.title='箱添付カードを準備中';w.document.body.textContent='準備中';}
       boxCardSaving=true;
       ['boxCardSave','boxCardPrint','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=true);
@@ -4646,7 +4657,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         if(currentDetailItem?._id===saved._id)currentDetailItem={...currentDetailItem,...fields};
         document.getElementById('boxCardStatus').textContent='保存しました。';
         if(w)await renderBoxLabelWindow(w,saved,printCount,true);
-      }catch(error){if(w&&!w.closed)w.close();document.getElementById('boxCardStatus').textContent='保存・印刷できませんでした：'+error.message;}
+      }catch(error){if(w)document.getElementById('boxLabelPreviewDialog').close();document.getElementById('boxCardStatus').textContent='保存・印刷できませんでした：'+error.message;}
       finally{boxCardSaving=false;['boxCardSave','boxCardPrint','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=false);}
     }
     window.printChangeCard = async function(item = currentDetailItem){
