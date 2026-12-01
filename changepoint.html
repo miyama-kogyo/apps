@@ -1124,6 +1124,10 @@
     .route-editor-actions{display:flex;gap:6px}
     .route-editor-actions button{width:36px;height:36px;border:1px solid #b8c9c4;background:#fff;border-radius:4px;font-size:18px;cursor:pointer}
     .route-editor-actions button:disabled{opacity:.35;cursor:default}
+    .route-presets{display:flex;flex-wrap:wrap;gap:10px 18px}
+    .route-presets label{display:flex;align-items:center;gap:6px;margin:0;font-weight:normal}
+    .route-presets input[type=checkbox]{width:20px;height:20px;margin:0;flex-shrink:0}
+    .route-sample-count input{width:110px;max-width:100%;box-sizing:border-box}
     .route-audit{margin:12px 0;border-top:1px solid #d5dedd;padding-top:10px}
     .route-audit summary{cursor:pointer;font-weight:600}
     .route-audit ul{padding-left:20px;margin:8px 0}
@@ -1353,6 +1357,7 @@
             <div class="form-group">
               <label for="planQualityEvaluation">品質評価<span class="required">*</span></label>
               <select id="planQualityEvaluation" required><option value="no">不要</option><option value="yes">要</option></select>
+              <small id="planQualityRequiredNote" hidden>溶接は品質評価必須</small>
             </div>
           </div>
 
@@ -1561,7 +1566,7 @@
         </div>
         <div id="masterChecklist" class="master-content" style="display:none;">
           <form id="categoryMasterForm" style="margin-bottom:20px;">
-            <label for="addChangeCategory" style="display:block;font-weight:600;margin-bottom:8px;">分類（5M＋追加分類）</label>
+            <label for="addChangeCategory" style="display:block;font-weight:600;margin-bottom:8px;">分類（標準＋追加分類）</label>
             <div class="master-add">
               <input id="addChangeCategory" type="text" maxlength="40" required placeholder="新しい分類名" aria-label="新しい分類名">
               <button type="submit" class="btn btn-primary" id="btnAddChangeCategory">分類を追加</button>
@@ -1814,6 +1819,8 @@
     const DISTRIBUTION_GROUPS = ['工程変更','初期管理','品技G','検査G'];
     let lineDocs = [];
     let checklistDocs = [];
+    let legacyChecklistDocs = [];
+    let standardChecklistMaster = null;
     let plannedCustomChecklist = [];
     let plannedExcludedChecklist = new Map();
     const CHANGE_CATEGORIES = ['人', '設備', '材料', '方法', '金型'];
@@ -2333,7 +2340,11 @@
         const checklistRecords = checklistSnap.docs.map(d => ({ ...d.data(), id:d.id }));
         const registry = checklistRecords.find(d => d.id === '_categories');
         additionalChangeCategories = Array.isArray(registry?.categories) ? registry.categories.filter(x => typeof x === 'string' && x.trim()) : [];
-        checklistDocs = checklistRecords.filter(d => d.id !== '_categories' && typeof d.category === 'string' && d.category.trim() && d.name);
+        legacyChecklistDocs = checklistRecords.filter(d => d.id !== '_categories' && typeof d.category === 'string' && d.category.trim() && d.name);
+        legacyChecklistDocs.sort((a,b)=>(a.order || 0)-(b.order || 0) || String(a.name).localeCompare(String(b.name),'ja'));
+        standardChecklistMaster = checklistRecords.find(d => d.id === '_standards_v20261201' && d.kind === 'standardChecklistSet') || null;
+        checklistDocs = effectiveChecklistDocs(legacyChecklistDocs,standardChecklistMaster);
+        if(standardChecklistMaster)Object.assign(CHANGE_CATEGORY_GUIDANCE,standardChecklistMaster.descriptions || {});
         refreshChangeCategories();
         checklistDocs.sort((a,b) => CHANGE_CATEGORIES.indexOf(a.category) - CHANGE_CATEGORIES.indexOf(b.category) || (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name),'ja'));
         masterDepartments = deptDocs.map(d => d.name).filter(Boolean).sort();
@@ -2362,9 +2373,22 @@
     function categoryOptions(categories, selected=''){
       return [...new Set([...categories,...(selected?[selected]:[])])].map(name=>`<option value="${escapeAttr(name)}" ${name===selected?'selected':''}>${escapeHtml(name)}</option>`).join('');
     }
+    function planQualityEvaluationRequired(){
+      return document.getElementById('planCategory').value==='溶接' || document.getElementById('planQualityEvaluation').value==='yes';
+    }
+    function syncPlanQualityEvaluation(){
+      const select=document.getElementById('planQualityEvaluation');
+      const required=document.getElementById('planCategory').value==='溶接';
+      const changed=required && select.value!=='yes';
+      if(required)select.value='yes';
+      select.disabled=required;
+      document.getElementById('planQualityRequiredNote').hidden=!required;
+      if(changed)renderDistributionDepartments();
+    }
     function refreshChangeCategories(){
-      const extra=[...new Set([...additionalChangeCategories,...checklistDocs.map(x=>x.category)])].filter(x=>!BASE_CHANGE_CATEGORIES.includes(x)).sort((a,b)=>a.localeCompare(b,'ja'));
-      CHANGE_CATEGORIES.splice(0,CHANGE_CATEGORIES.length,...BASE_CHANGE_CATEGORIES,...extra);
+      const standard=standardChecklistMaster?.categories || BASE_CHANGE_CATEGORIES;
+      const extra=[...new Set([...additionalChangeCategories,...checklistDocs.map(x=>x.category)])].filter(x=>!standard.includes(x)).sort((a,b)=>a.localeCompare(b,'ja'));
+      CHANGE_CATEGORIES.splice(0,CHANGE_CATEGORIES.length,...standard,...extra);
       const historical=changepointData.map(x=>x.category).filter(x=>typeof x==='string' && x.trim());
       for(const [id,placeholder] of [['planCategory','選択してください'],['addChecklistCategory',null],['boardCategoryFilter','すべての分類'],['calendarCatFilter','すべての分類']]){
         const select=document.getElementById(id);if(!select)continue;
@@ -2398,14 +2422,20 @@
       });
       additionalChangeCategories=categories;refreshChangeCategories();return name;
     }
-    function masterChecklistFor(category){
-      return checklistDocs.filter(d => d.category === category).map(d => ({
+    function effectiveChecklistDocs(legacy,standard){
+      if(!standard)return legacy;
+      if(!Array.isArray(standard.categories) || !Array.isArray(standard.items))throw Error('標準チェック項目マスターの形式を確認してください。');
+      return [...standard.items.map(x=>({...x,registryId:standard.id})),...legacy.filter(x=>!standard.categories.includes(x.category))];
+    }
+    function masterChecklistFor(category,docs=checklistDocs){
+      return docs.filter(d => d.category === category).map(d => ({
         key: `master_${d.id}`,
         masterId: d.id,
         category: d.category,
         label: d.name,
         criteria: d.criteria || '',
         source: 'master',
+        required: d.required === true,
         owner: 'both',
         senderChecked: false,
         receiverChecked: false,
@@ -2416,7 +2446,7 @@
 
     function buildRecordChecklist(category){
       if (document.getElementById('planType')?.value === 'sudden') return [];
-      const masterItems = masterChecklistFor(category).filter(item => !plannedExcludedChecklist.has(item.masterId));
+      const masterItems = masterChecklistFor(category).filter(item => item.required || !plannedExcludedChecklist.has(item.masterId));
       const customItems = plannedCustomChecklist.map((name, index) => ({
         key: `sender_${Date.now()}_${index}`,
         category,
@@ -2465,8 +2495,9 @@
     }
     function getRecordChecklist(item){
       if (item?.type === 'sudden') return [];
-      if (hasDepartmentRoute(item)) return normalizeChecklistKeys(item.checklistItems || []);
-      const masterItems = masterChecklistFor(item?.category || '');
+      if (hasDepartmentRoute(item) || item?.checklistVersion === 'snapshot_v1') return normalizeChecklistKeys(item.checklistItems || []);
+      // Legacy cards keep the old master; new cards retain their registration snapshot.
+      const masterItems = masterChecklistFor(item?.category || '',legacyChecklistDocs);
       if (!Array.isArray(item?.checklistItems) || !item.checklistItems.length) return normalizeChecklistKeys(masterItems);
       const masterById = new Map(masterItems.map(x => [x.masterId, x]));
       const stored = item.checklistItems.map(x => {
@@ -2484,6 +2515,7 @@
     }
 
     function renderPlanChecklistPreview(){
+      syncPlanQualityEvaluation();
       const box = document.getElementById('planChecklistPreview');
       if (!box) return;
       const unplanned = document.getElementById('planType')?.value === 'sudden';
@@ -2500,8 +2532,8 @@
       const items = masterChecklistFor(category);
       const guidance = Object.hasOwn(CHANGE_CATEGORY_GUIDANCE,category) ? `<div style="padding:8px 10px;margin-bottom:8px;background:#fff;border-left:3px solid #2563eb;font-size:.84rem;"><b>${escapeHtml(category)}の対象</b><br>${escapeHtml(CHANGE_CATEGORY_GUIDANCE[category])}</div>` : '';
       box.innerHTML = items.length
-        ? guidance + items.map(x => { const excluded = plannedExcludedChecklist.get(x.masterId); return `<label class="checklist-row"><input type="checkbox" ${excluded ? '' : 'checked'} onchange="togglePlanChecklistItem('${escapeAttr(x.masterId)}',this.checked)"><span class="check-label">${escapeHtml(x.label)}${x.criteria ? `<small style="display:block;color:#64748b;margin-top:3px;">合格基準：${escapeHtml(x.criteria)}</small>` : ''}</span><span class="checklist-source">${excluded ? '対象外' : '対象'}</span></label>`; }).join('')
-        : `<div class="checklist-empty">「${escapeHtml(category)}」のマスタ項目は未登録です。マスタ管理から追加できます。</div>`;
+        ? guidance + items.map(x => { const excluded = !x.required && plannedExcludedChecklist.get(x.masterId); return `<label class="checklist-row"><input type="checkbox" ${excluded ? '' : 'checked'} ${x.required?'disabled':''} onchange="togglePlanChecklistItem('${escapeAttr(x.masterId)}',this.checked)"><span class="check-label">${escapeHtml(x.label)}${x.criteria ? `<small style="display:block;color:#64748b;margin-top:3px;">合格基準：${escapeHtml(x.criteria)}</small>` : ''}</span><span class="checklist-source">${x.required?'必須':excluded ? '対象外' : '対象'}</span></label>`; }).join('')
+        : guidance + `<div class="checklist-empty">「${escapeHtml(category)}」のマスタ項目は未登録です。マスタ管理から追加できます。</div>`;
     }
 
     function renderPlanCustomChecklist(){
@@ -2518,6 +2550,7 @@
     window.togglePlanChecklistItem = function(masterId, included){
       if (included){ plannedExcludedChecklist.delete(masterId); renderPlanChecklistPreview(); return; }
       const item = masterChecklistFor(document.getElementById('planCategory')?.value || '').find(x => x.masterId === masterId);
+      if(item?.required){plannedExcludedChecklist.delete(masterId);renderPlanChecklistPreview();return;}
       if (!item){ renderPlanChecklistPreview(); return; }
       plannedExcludedChecklist.set(masterId, { ...item });
       renderPlanChecklistPreview();
@@ -2986,9 +3019,24 @@
     const additionalDistributionDepartments = new Set();
     const additionalDistributionGroups = new Set();
     function selectedDistributionGroups(){
-      return [...new Set([...additionalDistributionGroups,...(document.getElementById('planQualityEvaluation').value==='yes'?['品技G']:[])])];
+      return [...new Set([...additionalDistributionGroups,...(planQualityEvaluationRequired()?['品技G']:[])])];
     }
     let plannedRoute = [];
+    const ROUTE_CHECK_PRESETS = ['明示添付','エフ添付','品質へ連絡','サンプル提出'];
+    function routeCheckLabels(step){
+      const selected=ROUTE_CHECK_PRESETS.filter(label=>(step.presets || []).includes(label));
+      const labels=selected.map(label=>{
+        if(label!=='サンプル提出')return label;
+        const count=Number(step.sampleCount);
+        if(!Number.isSafeInteger(count) || count<1)throw Error('サンプル提出数は1個以上の整数を入力してください。');
+        return `サンプル${count}個提出`;
+      });
+      return [...new Set([...labels,...String(step.checks || '').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)])];
+    }
+    function renderRouteCheckInputs(step,index){
+      const selected=step.presets || [],sample=selected.includes('サンプル提出');
+      return `<div class="route-presets">${ROUTE_CHECK_PRESETS.map((label,n)=>`<label><input type="checkbox" aria-label="${index+3}部署目 ${escapeAttr(label)}" ${selected.includes(label)?'checked':''} onchange="setRoutePreset(${index},${n},this.checked)">${escapeHtml(label)}</label>`).join('')}</div><div class="route-sample-count" ${sample?'':'hidden'}><label for="routeSample${index}">提出数（個）</label><input id="routeSample${index}" type="number" min="1" step="1" inputmode="numeric" ${sample?'required':''} value="${escapeAttr(step.sampleCount || '')}" oninput="setRouteSampleCount(${index},this.value)"></div><label for="routeChecks${index}">自由入力（1行につき1項目）</label><textarea id="routeChecks${index}" rows="3" maxlength="4000" oninput="setRouteChecks(${index},this.value)">${escapeHtml(step.checks || '')}</textarea>`;
+    }
     function routeDepartmentNames(){ return document.getElementById('planType').value==='planned' ? plannedRoute.map(x=>x.department).filter(Boolean) : []; }
     function renderPlanRoute(){
       const section=document.getElementById('planRouteSection');
@@ -2996,11 +3044,13 @@
       const source=document.getElementById('planDepartment').value || '発信部署';
       const first=document.getElementById('planDepartmentOccur').value || '発生部署';
       document.getElementById('planRouteSummary').textContent=[source,first,...plannedRoute.map(x=>x.department || '部署未選択')].join(' → ');
-      document.getElementById('planRouteRows').innerHTML=plannedRoute.map((step,index)=>`<div class="route-editor-row"><div class="route-editor-heading"><label for="routeDept${index}">${index+3}部署目</label><div class="route-editor-actions"><button type="button" title="前へ移動" aria-label="${index+3}部署目を前へ移動" ${index===0?'disabled':''} onclick="moveRouteDepartment(${index},-1)">↑</button><button type="button" title="後ろへ移動" aria-label="${index+3}部署目を後ろへ移動" ${index===plannedRoute.length-1?'disabled':''} onclick="moveRouteDepartment(${index},1)">↓</button><button type="button" title="部署を削除" aria-label="${index+3}部署目を削除" onclick="removeRouteDepartment(${index})">×</button></div></div><select id="routeDept${index}" aria-label="${index+3}部署目" onchange="setRouteDepartment(${index},this.value)"><option value="">選択してください</option>${masterDepartments.map(name=>`<option value="${escapeAttr(name)}" ${name===step.department?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select><label for="routeChecks${index}">確認項目（1行につき1項目）</label><textarea id="routeChecks${index}" rows="3" maxlength="4000" oninput="setRouteChecks(${index},this.value)">${escapeHtml(step.checks)}</textarea></div>`).join('');
+      document.getElementById('planRouteRows').innerHTML=plannedRoute.map((step,index)=>`<div class="route-editor-row"><div class="route-editor-heading"><label for="routeDept${index}">${index+3}部署目</label><div class="route-editor-actions"><button type="button" title="前へ移動" aria-label="${index+3}部署目を前へ移動" ${index===0?'disabled':''} onclick="moveRouteDepartment(${index},-1)">↑</button><button type="button" title="後ろへ移動" aria-label="${index+3}部署目を後ろへ移動" ${index===plannedRoute.length-1?'disabled':''} onclick="moveRouteDepartment(${index},1)">↓</button><button type="button" title="部署を削除" aria-label="${index+3}部署目を削除" onclick="removeRouteDepartment(${index})">×</button></div></div><select id="routeDept${index}" aria-label="${index+3}部署目" onchange="setRouteDepartment(${index},this.value)"><option value="">選択してください</option>${masterDepartments.map(name=>`<option value="${escapeAttr(name)}" ${name===step.department?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select>${renderRouteCheckInputs(step,index)}</div>`).join('');
       document.getElementById('addRouteDepartment').disabled=plannedRoute.length>=3;
     }
     window.setRouteDepartment=(index,value)=>{plannedRoute[index].department=value;renderPlanRoute();renderDistributionDepartments();};
     window.setRouteChecks=(index,value)=>{plannedRoute[index].checks=value;};
+    window.setRoutePreset=(index,n,checked)=>{const step=plannedRoute[index],label=ROUTE_CHECK_PRESETS[n];if(!step || !label)return;step.presets=[...new Set([...(step.presets || []).filter(x=>x!==label),...(checked?[label]:[])])];renderPlanRoute();};
+    window.setRouteSampleCount=(index,value)=>{plannedRoute[index].sampleCount=value;};
     window.moveRouteDepartment=(index,offset)=>{const next=index+offset;if(next<0 || next>=plannedRoute.length)return;[plannedRoute[index],plannedRoute[next]]=[plannedRoute[next],plannedRoute[index]];renderPlanRoute();};
     window.removeRouteDepartment=index=>{plannedRoute.splice(index,1);renderPlanRoute();renderDistributionDepartments();};
     document.getElementById('addRouteDepartment').addEventListener('click',()=>{if(plannedRoute.length>=3)return;plannedRoute.push({department:'',checks:''});renderPlanRoute();});
@@ -3010,8 +3060,8 @@
       const names=[first,...plannedRoute.map(x=>x.department)];
       const steps={step_0:{checklistItems:firstChecks,excludedChecklistItems:excluded}};
       plannedRoute.forEach((step,index)=>{
-        const labels=step.checks.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-        if(!labels.length)throw new Error(`${index+3}部署目の確認項目を入力してください。`);
+        const labels=routeCheckLabels(step);
+        if(!labels.length)throw new Error(`${index+3}部署目の確認項目を選択または入力してください。`);
         if(labels.length>30)throw new Error('部署ごとの確認項目は30件以内にしてください。');
         steps['step_'+(index+1)]={checklistItems:labels.map((label,n)=>({key:`route_${index+1}_${n}`,label,criteria:'',source:'custom',owner:'receiver',receiverResult:'',receiverChecked:false})),excludedChecklistItems:[]};
       });
@@ -3042,7 +3092,7 @@
         const entry=distributionDocs.find(x=>x.id===name);
         let available=false;
         try{available=parseDepartmentEmails(entry?.distributionEmail).length>0;}catch(_){}
-        const mandatory=name==='品技G' && document.getElementById('planQualityEvaluation').value==='yes';
+        const mandatory=name==='品技G' && planQualityEvaluationRequired();
         return `<label class="distribution-option"><input type="checkbox" data-distribution-group value="${escapeAttr(name)}" ${selectedDistributionGroups().includes(name)?'checked':''} ${mandatory?'disabled':''}><span>${escapeHtml(name)}${mandatory?'（必須）':''}${available?'':'<small>展開先アドレス未設定</small>'}</span></label>`;
       }).join(''));
     }
@@ -3071,7 +3121,7 @@
         ${type==='planned' && plannedRoute.length ? `<div class="confirm-item"><div class="confirm-label">回覧順</div><div class="confirm-value">${[planneddepartment,department,...routeDepartmentNames()].map(escapeHtml).join(' → ')}</div></div>` : ''}
         <div class="confirm-item"><div class="confirm-label">変化点分類</div><div class="confirm-value">${escapeHtml(category)}</div></div>
         <div class="confirm-item"><div class="confirm-label">変化点発生部署</div><div class="confirm-value">${escapeHtml(department)}</div></div>
-        <div class="confirm-item"><div class="confirm-label">品質評価</div><div class="confirm-value">${document.getElementById('planQualityEvaluation').value==='yes'?'要':'不要'}</div></div>
+        <div class="confirm-item"><div class="confirm-label">品質評価</div><div class="confirm-value">${planQualityEvaluationRequired()?'要':'不要'}</div></div>
         <div class="confirm-item"><div class="confirm-label">展開先</div><div class="confirm-value">${[...selectedDistributionDepartments(),...selectedDistributionGroups()].map(escapeHtml).join('、')}</div></div>
         <div class="confirm-item"><div class="confirm-label">対象ライン名</div><div class="confirm-value">${escapeHtml(lineName)}</div></div>
         <div class="confirm-item"><div class="confirm-label">工程名・作業内容</div><div class="confirm-value">${escapeHtml(processName)}</div></div>
@@ -3246,7 +3296,7 @@
         document: '', documentUrl: '', checklistItems, excludedChecklistItems, approvalStatus: 'draft', approvalRequestedAt: serverTimestamp(), specialHandlingStatus: '', relatedReviewCompleted: false,
         continuedManagementRequired: false, managementUntil: '', createdBy,
         createdAt: serverTimestamp(), distributionDepartments, distributionGroups:selectedDistributionGroups(), distributionRequestedAt:serverTimestamp(),
-        qualityEvaluationRequired:document.getElementById('planQualityEvaluation').value==='yes' };
+        checklistVersion:'snapshot_v1',qualityEvaluationRequired:planQualityEvaluationRequired() };
       if (type === 'sudden') Object.assign(data,{workflowKind:'unplanned_response_v2',qualityCheckOnly:true,responseDepartment:'品質',approvalStatus:'draft',approvalRequestedAt:serverTimestamp(),postCheckRevision:0,checklistItems:[],excludedChecklistItems:[]});
       try{Object.assign(data,buildDepartmentRoute(planneddepartment,department,checklistItems,excludedChecklistItems));}catch(error){alert(error.message);return;}
       registrationSaving = true;
@@ -3356,7 +3406,8 @@
         if (!name || !criteria){ alert('チェック項目と合格判定基準を入力してください'); return; }
         if (checklistDocs.some(x => x.category === category && x.name === name)){ alert('同じチェック項目が登録されています'); return; }
         try{
-          await addDoc(collection(db, 'masters', 'changeChecklist', 'items'), { category, name, criteria, order: checklistDocs.filter(x => x.category === category).length + 1, createdAt: serverTimestamp() });
+          if(standardChecklistMaster?.categories.includes(category))await changeStandardChecklist('add',null,{category,name,criteria});
+          else await addDoc(collection(db, 'masters', 'changeChecklist', 'items'), { category, name, criteria, order: checklistDocs.filter(x => x.category === category).length + 1, createdAt: serverTimestamp() });
           document.getElementById('addChecklistName').value = '';
           document.getElementById('addChecklistCriteria').value = '';
           await loadMasters(); renderMasterTables();
@@ -3464,10 +3515,34 @@
       finally{button.disabled=false;}
     };
 
+    async function changeStandardChecklist(action,id,values={}){
+      const expected=standardChecklistMaster?.items.find(x=>x.id===id);
+      const reference=doc(db,'masters','changeChecklist','items','_standards_v20261201');
+      await runTransaction(db,async tx=>{
+        const snapshot=await tx.get(reference);
+        if(!snapshot.exists())throw Error('標準マスターがありません。画面を再読み込みしてください。');
+        const latest=snapshot.data(),items=[...latest.items],index=items.findIndex(x=>x.id===id);
+        if(action!=='add' && (index<0 || JSON.stringify(items[index])!==JSON.stringify(expected)))throw Error('他の利用者が変更しています。画面を再読み込みしてください。');
+        if(action==='remove'){
+          if(items[index].required)throw Error('品質評価の必須項目は削除できません。');
+          items.splice(index,1);
+        }else{
+          const category=action==='add'?values.category:items[index].category;
+          if(!latest.categories.includes(category) || !values.name?.trim())throw Error('分類とチェック項目を確認してください。');
+          if(items.some(x=>x.id!==id && x.category===category && x.name===values.name))throw Error('同じチェック項目が登録されています。');
+          if(action==='add')items.push({id:'std_'+crypto.randomUUID(),category,name:values.name,criteria:values.criteria || '',order:Math.max(0,...items.filter(x=>x.category===category).map(x=>x.order || 0))+1,required:false});
+          else items[index]={...items[index],name:values.name,criteria:values.criteria || ''};
+        }
+        tx.update(reference,{items,updatedAt:serverTimestamp(),updatedBy:getActorName(false)});
+      });
+    }
     window.deleteMaster = async function(type, id){
       if (!confirm('削除しますか？')) return;
-      try{ await deleteDoc(doc(db, 'masters', type, 'items', id)); await loadMasters(); renderMasterTables(); }
-      catch(e){ alert('削除に失敗しました'); }
+      try{
+        if(type==='changeChecklist' && checklistDocs.find(x=>x.id===id)?.registryId)await changeStandardChecklist('remove',id);
+        else await deleteDoc(doc(db, 'masters', type, 'items', id));
+        await loadMasters(); renderMasterTables();
+      }catch(e){ alert('削除に失敗しました: '+e.message); }
     };
 
     window.editChecklistMaster = async function(id){
@@ -3476,8 +3551,12 @@
       const name = prompt('チェック項目を変更してください', item.name || '');
       if (!name || !name.trim()) return;
       const criteria = prompt('合格判定基準を変更してください', item.criteria || '');
-      if (criteria === null || !criteria.trim()) return;
-      try{ await updateDoc(doc(db, 'masters', 'changeChecklist', 'items', id), { name: name.trim(), criteria: criteria.trim(), updatedAt: serverTimestamp() }); await loadMasters(); renderMasterTables(); }
+      if (criteria === null) return;
+      try{
+        if(item.registryId)await changeStandardChecklist('edit',id,{name:name.trim(),criteria:criteria.trim()});
+        else await updateDoc(doc(db, 'masters', 'changeChecklist', 'items', id), { name: name.trim(), criteria: criteria.trim(), updatedAt: serverTimestamp() });
+        await loadMasters(); renderMasterTables();
+      }
       catch(e){ console.error(e); alert('変更に失敗しました'); }
     };
 
@@ -3850,7 +3929,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     }
     function renderWorkflowCheck(item, disabled, role = ''){
       const result=item.receiverResult || '';
-      return `<div class="checklist-row tap-check-row" data-check-key="${escapeAttr(item.key)}" data-check-role="${escapeAttr(role)}"><label class="tap-check-label"><input type="checkbox" ${role ? '' : `id="${escapeAttr(item.key)}"`} data-result="${escapeAttr(result)}" ${result==='ok'?'checked':''} ${disabled?'disabled':''} onchange="setWorkflowCheck(this,this.checked?'ok':'')" aria-label="${escapeAttr(item.label || '確認項目')}"><span>${escapeHtml(item.label || '')}${item.criteria?`<small>合格基準：${escapeHtml(item.criteria)}</small>`:''}</span></label><details class="check-options" data-result="${escapeAttr(result)}"><summary>${result==='ng'?'NG':result==='na'?'該当なし':'その他'}</summary><select aria-label="${escapeAttr(item.label || '確認項目')}の補助判定" ${disabled?'disabled':''} onchange="setWorkflowCheck(this,this.value)"><option value="">未確認</option><option value="ng" ${result==='ng'?'selected':''}>NG</option>${role?`<option value="na" ${result==='na'?'selected':''}>該当なし</option>`:''}</select></details></div>`;
+      return `<div class="checklist-row tap-check-row" data-check-key="${escapeAttr(item.key)}" data-check-role="${escapeAttr(role)}"><label class="tap-check-label"><input type="checkbox" ${role ? '' : `id="${escapeAttr(item.key)}"`} data-result="${escapeAttr(result)}" ${result==='ok'?'checked':''} ${disabled?'disabled':''} onchange="setWorkflowCheck(this,this.checked?'ok':'')" aria-label="${escapeAttr(item.label || '確認項目')}"><span>${escapeHtml(item.label || '')}${item.required?'【必須】':''}${item.criteria?`<small>合格基準：${escapeHtml(item.criteria)}</small>`:''}</span></label><details class="check-options" data-result="${escapeAttr(result)}"><summary>${result==='ng'?'NG':result==='na'?'該当なし':'その他'}</summary><select aria-label="${escapeAttr(item.label || '確認項目')}の補助判定" ${disabled?'disabled':''} onchange="setWorkflowCheck(this,this.value)"><option value="">未確認</option><option value="ng" ${result==='ng'?'selected':''}>NG</option>${role && !item.required?`<option value="na" ${result==='na'?'selected':''}>該当なし</option>`:''}</select></details></div>`;
     }
     window.setWorkflowCheck=function(control,result){
       const row=control.closest('[data-check-key]'),check=row.querySelector('input[type="checkbox"]');
@@ -3921,7 +4000,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
 
     function allRoleChecksDone(items, role){
       const list = roleItems(items, role);
-      return list.length > 0 && list.every(x => ['ok','na'].includes(checklistResult(x, role)));
+      return list.length > 0 && list.every(x => (x.required?['ok']:['ok','na']).includes(checklistResult(x, role)));
     }
 
     function renderApprovalChecklist(items, role, disabled){
@@ -3930,7 +4009,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       return list.map(item => {
         const result = checklistResult(item, role);
         const row=renderWorkflowCheck({...item,receiverResult:result},disabled,role);
-        return row + (approvalStatusOf(currentDetailItem) === 'draft' ? `<button type="button" class="check-exclude-btn" onclick="excludeApprovalItem('${escapeAttr(item.key)}')">対象外</button>` : '');
+        return row + (!item.required && approvalStatusOf(currentDetailItem) === 'draft' ? `<button type="button" class="check-exclude-btn" onclick="excludeApprovalItem('${escapeAttr(item.key)}')">対象外</button>` : '');
       }).join('');
     }
 
@@ -4175,6 +4254,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
           if(latest.type==='sudden' || !['sender_approved','receiver_confirmed'].includes(approvalStatusOf(latest)) || boardCompleted(latest) || boardCanceled(latest))throw new Error('状態が変更されています。開き直してください。');
           const items=getRecordChecklist(latest).map(x=>({...x})),item=items.find(x=>x.key===key);
           if(!item)throw new Error('チェック項目が変更されています。');
+          if(item.required && result==='na')throw new Error('品質評価の必須項目は該当なしにできません。');
           item.receiverResult=result;item.receiverChecked=['ok','na'].includes(result);
           tx.update(ref,{checklistItems:items,updatedAt:serverTimestamp()});
           return {...latest,_id:id,checklistItems:items};
@@ -4200,6 +4280,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const index = items.findIndex(x => x.key === key);
       if (index < 0) return;
       const target = items[index];
+      if(target.required){alert('品質評価の必須項目は対象外にできません。');return;}
       if (items.length <= 1){ alert('少なくとも1件のチェック項目を残してください'); return; }
       items.splice(index, 1);
       const excludedItems = Array.isArray(currentDetailItem.excludedChecklistItems) ? [...currentDetailItem.excludedChecklistItems] : [];
@@ -4872,6 +4953,11 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         changes.push(label + '\n変更前: ' + (original[key] || '未設定') + '\n変更後: ' + (values[key] || '未設定'));
       }
       if (!changes.length) return null;
+      if(values.category==='溶接' && !latest.qualityEvaluationRequired){
+        fields.qualityEvaluationRequired=true;
+        fields.distributionRequestedAt=serverTimestamp();
+        changes.push('品質評価: 要（溶接）');
+      }
       // Only scheduling state follows a changed date; completed/canceled and workflow stamps stay intact.
       if ('occurrenceDate' in fields && !boardCompleted(latest) && !boardCanceled(latest)) fields.switchStatus = fields.occurrenceDate ? 'scheduled' : 'undecided';
       return {...fields, contentChangedAt:serverTimestamp(), contentChangedBy:who,

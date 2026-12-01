@@ -1,0 +1,490 @@
+{
+  "kind": "standardChecklistSet",
+  "version": "20261201",
+  "categories": [
+    "金型",
+    "設備",
+    "測定",
+    "環境",
+    "物流",
+    "物",
+    "材料",
+    "人",
+    "方法",
+    "ブリッジ",
+    "溶接",
+    "工程追加・廃止"
+  ],
+  "descriptions": {
+    "金型": "金型の設定変更",
+    "設備": "設備の改造、変更",
+    "測定": "測定方法、測定器、測定基準の変更",
+    "環境": "工程のレイアウト変更など",
+    "物流": "置き場、ルートの変更",
+    "物": "部品の設計変更など",
+    "材料": "高炉変更など",
+    "人": "新人配属、ひさしぶり作業など",
+    "方法": "作業手順など",
+    "ブリッジ": "正規と異なるプレス機で初めて生産",
+    "溶接": "溶接条件の変更（品質評価必須）",
+    "工程追加・廃止": "検査工程の追加・廃止など"
+  },
+  "items": [
+    {
+      "id": "std_20261201_1_1",
+      "category": "金型",
+      "name": "安全面・生産性に問題は無いか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_1_2",
+      "category": "金型",
+      "name": "品質への影響範囲・測定箇所を確認したか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_1_3",
+      "category": "金型",
+      "name": "変更後の寸法・外観は規格内か",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_2_1",
+      "category": "設備",
+      "name": "変更後の安全面に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_2_2",
+      "category": "設備",
+      "name": "工程変更申請の要否を確認したか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_2_3",
+      "category": "設備",
+      "name": "品質への影響範囲を確認したか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_2_4",
+      "category": "設備",
+      "name": "変更後の寸法・外観は規格内か",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_2_5",
+      "category": "設備",
+      "name": "センサー・ポカヨケが正常に作動するか",
+      "criteria": "",
+      "order": 5,
+      "required": false
+    },
+    {
+      "id": "std_20261201_2_6",
+      "category": "設備",
+      "name": "サイクルタイム・各部作動に問題はないか",
+      "criteria": "",
+      "order": 6,
+      "required": false
+    },
+    {
+      "id": "std_20261201_3_1",
+      "category": "測定",
+      "name": "変更後の安全面に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_3_2",
+      "category": "測定",
+      "name": "変更後の測定方法・判定基準が明確か",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_3_3",
+      "category": "測定",
+      "name": "測定器の校正・精度・測定範囲は適切か",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_3_4",
+      "category": "測定",
+      "name": "変更前後の測定結果の整合性を確認したか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_3_5",
+      "category": "測定",
+      "name": "良品・不良品を正しく判定できるか",
+      "criteria": "",
+      "order": 5,
+      "required": false
+    },
+    {
+      "id": "std_20261201_3_6",
+      "category": "測定",
+      "name": "QC工程表、チェックシート、品質ポイント票に反映したか",
+      "criteria": "",
+      "order": 6,
+      "required": false
+    },
+    {
+      "id": "std_20261201_4_1",
+      "category": "環境",
+      "name": "作業動線・避難経路に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_4_2",
+      "category": "環境",
+      "name": "照明・温湿度・異物など、品質への影響はないか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_4_3",
+      "category": "環境",
+      "name": "製品・部品・仕掛品の置場と表示は明確か",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_4_4",
+      "category": "環境",
+      "name": "変更後の日常点検項目は合格しているか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_4_5",
+      "category": "環境",
+      "name": "作業性・生産性に問題はないか",
+      "criteria": "",
+      "order": 5,
+      "required": false
+    },
+    {
+      "id": "std_20261201_5_1",
+      "category": "物流",
+      "name": "置場・運搬ルート・識別表示は明確か",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_5_2",
+      "category": "物流",
+      "name": "品違い・混入・先入れ先出し崩れのリスクはないか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_5_3",
+      "category": "物流",
+      "name": "運搬中の傷・変形・荷崩れのリスクはないか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_5_4",
+      "category": "物流",
+      "name": "関係部署への連絡と物流帳票（物情等）の更新を行ったか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_6_1",
+      "category": "物",
+      "name": "変更後の生産性・安全面に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_6_2",
+      "category": "物",
+      "name": "変更品の寸法・外観・機能は規格を満たすか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_6_3",
+      "category": "物",
+      "name": "組付け・相手部品への影響に問題はないか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_6_4",
+      "category": "物",
+      "name": "新旧品の識別・在庫・切替ロットは明確か",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_7_1",
+      "category": "材料",
+      "name": "変更後の安全面に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_7_2",
+      "category": "材料",
+      "name": "指定された材質・板厚・材料規格を満たしているか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_7_3",
+      "category": "材料",
+      "name": "変更後の寸法・外観・成形状態に問題はないか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_7_4",
+      "category": "材料",
+      "name": "加工条件・生産性への影響を確認したか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_8_1",
+      "category": "人",
+      "name": "安全事項を教育し、理解を確認したか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_8_2",
+      "category": "人",
+      "name": "過去トラブルと注意点を教育したか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_8_3",
+      "category": "人",
+      "name": "決められた品質確認ができるか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_8_4",
+      "category": "人",
+      "name": "標準どおりに繰り返し作業できるか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_8_5",
+      "category": "人",
+      "name": "製品の出来栄えに問題はないか",
+      "criteria": "",
+      "order": 5,
+      "required": false
+    },
+    {
+      "id": "std_20261201_9_1",
+      "category": "方法",
+      "name": "変更後の安全面に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_9_2",
+      "category": "方法",
+      "name": "変更後の手順・条件が明確か",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_9_3",
+      "category": "方法",
+      "name": "作業指導票・標準類に反映したか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_9_4",
+      "category": "方法",
+      "name": "変更後の作業指導を実施したか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_9_5",
+      "category": "方法",
+      "name": "作業のやりづらさ・ミスの増加はないか",
+      "criteria": "",
+      "order": 5,
+      "required": false
+    },
+    {
+      "id": "std_20261201_9_6",
+      "category": "方法",
+      "name": "変更前と同等以上の品質を確保できるか",
+      "criteria": "",
+      "order": 6,
+      "required": false
+    },
+    {
+      "id": "std_20261201_10_1",
+      "category": "ブリッジ",
+      "name": "使用設備・金型の適合性を確認したか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_10_2",
+      "category": "ブリッジ",
+      "name": "設備に合わせた加工条件を設定・記録したか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_10_3",
+      "category": "ブリッジ",
+      "name": "安全装置・センサー・排出機構が正常に作動するか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_10_4",
+      "category": "ブリッジ",
+      "name": "初品の寸法・外観を評価したか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_10_5",
+      "category": "ブリッジ",
+      "name": "連続生産時の品質・作動の安定性を確認したか",
+      "criteria": "",
+      "order": 5,
+      "required": false
+    },
+    {
+      "id": "std_20261201_11_1",
+      "category": "溶接",
+      "name": "変更後の安全面に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_11_2",
+      "category": "溶接",
+      "name": "変更前後の溶接条件を記録したか",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_11_3",
+      "category": "溶接",
+      "name": "品技Gによる品質評価を実施したか",
+      "criteria": "",
+      "order": 3,
+      "required": true
+    },
+    {
+      "id": "std_20261201_11_4",
+      "category": "溶接",
+      "name": "対象に応じた断面・強度・外観・寸法等の評価結果を保存したか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    },
+    {
+      "id": "std_20261201_11_5",
+      "category": "溶接",
+      "name": "設備設定・溶接条件表・標準類に反映したか",
+      "criteria": "",
+      "order": 5,
+      "required": false
+    },
+    {
+      "id": "std_20261201_12_1",
+      "category": "工程追加・廃止",
+      "name": "変更後の安全面に問題はないか",
+      "criteria": "",
+      "order": 1,
+      "required": false
+    },
+    {
+      "id": "std_20261201_12_2",
+      "category": "工程追加・廃止",
+      "name": "廃止する確認機能の代替保証が明確か",
+      "criteria": "",
+      "order": 2,
+      "required": false
+    },
+    {
+      "id": "std_20261201_12_3",
+      "category": "工程追加・廃止",
+      "name": "QC工程表・検査規格・作業標準に反映したか",
+      "criteria": "",
+      "order": 3,
+      "required": false
+    },
+    {
+      "id": "std_20261201_12_4",
+      "category": "工程追加・廃止",
+      "name": "工程マスターを変更したか",
+      "criteria": "",
+      "order": 4,
+      "required": false
+    }
+  ]
+}

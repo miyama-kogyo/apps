@@ -2,7 +2,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const html=fs.readFileSync(process.argv[2] || (fs.existsSync('changepoint.html') ? 'changepoint.html' : '変化点管理システム.html'),'utf8');
-const context={masterChecklistFor:()=>[],window:{},console,serverTimestamp:()=> 'server-time',db:{},doc:()=>({}),alert:message=>{throw Error(message);},updateReceiverStampReadiness(){},renderApprovalWorkflow(){}};
+const context={legacyChecklistDocs:[],masterChecklistFor:()=>[],window:{},console,serverTimestamp:()=> 'server-time',db:{},doc:()=>({}),alert:message=>{throw Error(message);},updateReceiverStampReadiness(){},renderApprovalWorkflow(){}};
 vm.createContext(context);
 const load=(start,end)=>vm.runInContext(html.slice(html.indexOf(start),html.indexOf(end,html.indexOf(start))),context);
 load('    function hasDepartmentRoute(', '    function renderPlanChecklistPreview(');

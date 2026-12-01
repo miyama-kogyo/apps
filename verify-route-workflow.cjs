@@ -1,12 +1,13 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const html=fs.readFileSync(fs.existsSync('変化点管理システム.html')?'変化点管理システム.html':'changepoint.html','utf8');
-const ctx={console,window:{},db:{},doc:()=>({}),serverTimestamp:()=>new Date().toISOString(),masterChecklistFor:()=>[],
+const ctx={console,window:{},db:{},doc:()=>({}),serverTimestamp:()=>new Date().toISOString(),masterChecklistFor:()=>[],legacyChecklistDocs:[],
   boardCompleted:p=>p.approvalStatus==='approved'||p.switchStatus==='completed',boardCanceled:p=>p.switchStatus==='canceled',
   document:{getElementById:()=>({value:'planned'})},masterDepartments:['品質','製造','物流','保全','生技'],
   updateReceiverStampReadiness(){},renderApprovalWorkflow(){},alert:s=>{throw Error(s);}};
 vm.createContext(ctx);
 function load(start,end){const s=html.indexOf(start),e=html.indexOf(end,s);assert(s>=0 && e>s,start);vm.runInContext(html.slice(s,e),ctx);}
 load('    function hasDepartmentRoute(', '    function renderPlanChecklistPreview(');
+load('    const ROUTE_CHECK_PRESETS =', '    function routeDepartmentNames(');
 load('    function buildDepartmentRoute(', '    function selectedDistributionDepartments(');
 load('    const APPROVAL_STAGES =','    function renderApprovalChecklist(');
 load('    function workflowStampEntries(', '    function stampDate(');
