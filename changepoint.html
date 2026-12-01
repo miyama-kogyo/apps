@@ -4642,7 +4642,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     }
     async function saveBoxCardSettings(print){
       if(boxCardSaving||!boxCardItem)return;
-      const expected=boxCardItem,who=getActorName();if(!who)return;
+      const expected=boxCardItem,who=getActorName(false);if(!who)return;
       const enabled=document.getElementById('boxDeliveryRequired').value==='yes';
       if(print&&!enabled)return;
       const fields={deliveryTrackingEnabled:enabled,deliveryNotificationTargets:Array.from(document.querySelectorAll('#boxDeliveryTargets input:checked'),x=>x.value),logisticsInstructionSelections:Array.from(document.querySelectorAll('#boxLogisticsSelections input:checked'),x=>x.value),logisticsInstruction:document.getElementById('boxLogisticsInstruction').value.trim(),boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim(),deliverySettingsUpdatedBy:who,deliverySettingsUpdatedAt:serverTimestamp()};
