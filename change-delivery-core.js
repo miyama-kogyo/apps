@@ -28,7 +28,7 @@
     selectedTargets(item);
     return {deliverySwitch:event,deliverySwitchRecordedAt:stamp};
   }
-  const defaultLabelNote='※このカードは最終工程までつけて下さい。出荷前に品質（三吉）まで連絡下さい。';
+  const defaultLabelNote='※このカードは最終工程までつけてください';
   function labelHtml(item,qr,count){
     if(item.deliveryTrackingEnabled!==true)throw Error('切替管理が不要のため、QR付き明示は発行しません。');
     const title=String(item.boxLabelTitle||'').trim(),note=String(item.boxLabelNote??defaultLabelNote).trim();
@@ -42,7 +42,7 @@
       body{font-family:"HG正楷書体-PRO","Yu Mincho",serif}.label-sheet{width:194mm;display:grid;grid-template-columns:repeat(2,94.5mm);grid-auto-rows:65mm;gap:5mm}
       .box-label{border:1px solid #000;padding:2.5mm;display:flex;flex-direction:column;gap:1mm;break-inside:avoid;min-width:0;overflow:visible}
       header{display:grid;grid-template-columns:19mm minmax(0,1fr) 30mm;align-items:center;gap:1.5mm;height:32mm;flex-shrink:0;min-width:0}
-      .mark{font-size:48pt;line-height:1;text-align:center}.label-title{font-size:24pt;line-height:1.18;text-align:center;overflow-wrap:anywhere;min-width:0;max-height:32mm}
+      .mark{display:grid;place-items:center;width:19mm;height:19mm;border:1.5pt solid #000;border-radius:50%;font-size:40pt;line-height:1;text-align:center}.label-title{font-size:24pt;line-height:1.18;text-align:center;overflow-wrap:anywhere;min-width:0;max-height:32mm}
       img{width:30mm;height:30mm;padding:4mm;background:#fff;image-rendering:pixelated}.label-product{font:10pt/1.3 "Yu Gothic",sans-serif;overflow-wrap:anywhere}
       .label-note{font-size:13pt;font-weight:700;line-height:1.25;margin:0;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-height:0}
       small{font:7pt/1.1 "Yu Gothic",sans-serif;overflow-wrap:anywhere;text-align:right}

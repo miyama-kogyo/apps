@@ -22,7 +22,12 @@ console.log('PASS delivery: QR type/ID, optional management, logistics route che
 const labelItem={...item,_id:'preview',boxLabelTitle:'脱水素廃止',serialNo:'1234',lineName:'94-300'};
 const html=core.labelHtml(labelItem,'data:image/png;base64,AAAA',8);
 assert.equal((html.match(/class="box-label"/g)||[]).length,8);
-assert.match(html,/grid-template-columns:repeat\(2,94.5mm\)/);assert.match(html,/grid-auto-rows:65mm/);assert.match(html,/品質（三吉）/);
+assert.match(html,/grid-template-columns:repeat\(2,94.5mm\)/);assert.match(html,/grid-auto-rows:65mm/);
+assert.equal(core.defaultLabelNote,'※このカードは最終工程までつけてください');
+assert.match(html,/width:19mm;height:19mm;border:1.5pt solid #000;border-radius:50%/);
+assert.ok(html.includes(core.defaultLabelNote));assert.ok(!html.includes('品質（三吉）'));
+assert.ok(core.labelHtml({...labelItem,boxLabelNote:'任意の連絡文'},'data:image/png;base64,AAAA',1).includes('<p class="label-note">任意の連絡文</p>'));
+assert.ok(core.labelHtml({...labelItem,boxLabelNote:''},'data:image/png;base64,AAAA',1).includes('<p class="label-note"></p>'));
 assert.throws(()=>core.labelHtml({...labelItem,deliveryTrackingEnabled:false},'data:image/png;base64,AAAA',8));
 assert.throws(()=>core.labelHtml(labelItem,'https://outside.test/image',8));
 assert.throws(()=>core.labelHtml({...labelItem,boxLabelTitle:'x'.repeat(49)},'data:image/png;base64,AAAA',8));
