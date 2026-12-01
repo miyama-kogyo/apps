@@ -762,6 +762,36 @@
     #approvalWorkflow { scroll-margin-top:100px; width:calc(100% - 32px); margin:0 16px 16px; }
     .registration-result { margin:14px 0; padding:16px 0; border-block:1px solid #b5ccbd; display:flex; align-items:center; gap:12px; flex-wrap:wrap; color:#176349; }
     .registration-result[hidden] { display:none; }
+    #plannedForm { max-width:1080px; margin-inline:auto; }
+    .registration-section { padding:20px 0; border-bottom:1px solid #d9e2df; min-width:0; }
+    .registration-section h3 { margin:0 0 18px; font-size:18px; line-height:1.5; color:#164c3c; }
+    .registration-section .form-row { margin-bottom:0; }
+    .registration-section .form-group { min-width:0; margin-bottom:16px; }
+    .registration-section input:not([type=checkbox]), .registration-section select,
+    .registration-section textarea { min-width:0; max-width:100%; box-sizing:border-box; }
+    .registration-section input[type=date], .registration-section input[type=time] { width:100%; min-height:42px; }
+    .registration-date-choice { display:flex; align-items:center; gap:8px; margin:0 0 16px; }
+    .registration-date-choice input { width:18px; height:18px; flex:0 0 auto; }
+    .registration-date-choice[hidden] { display:none; }
+    .registration-logistics-preview { border-left:3px solid #397c9a; padding:8px 12px; margin-top:12px; background:#f1f7f9; overflow-wrap:anywhere; }
+    #planLogisticsPreview ul, .confirm-value ul { margin:6px 0; padding-left:22px; }
+    #planLogisticsPreview p { white-space:pre-wrap; margin:6px 0; }
+    .registration-error { color:#a12b24; padding:12px 0; }
+    .registration-submit { width:100%; margin-top:20px; min-height:48px; }
+    .registration-section .hint { color:#52625c; }
+    .registration-section [aria-invalid=true] { border:2px solid #a12b24; }
+    .confirm-value { overflow-wrap:anywhere; white-space:pre-wrap; }
+    #confirmModal .confirm-modal-content { max-width:760px; border-radius:8px; padding:24px; }
+    #confirmModal .confirm-item { display:grid; grid-template-columns:150px minmax(0,1fr); gap:12px; margin:0; padding:10px 0; background:none; border-radius:0; border-bottom:1px solid #e1e7e4; }
+    #confirmModal .confirm-label { margin:0; }
+    #confirmModal .confirm-btn-confirm { background:#17624c; }
+    @media(max-width:600px) {
+      .registration-section { padding:16px 0; }
+      .registration-section h3 { font-size:16px; }
+      #plannedScreen .card { padding:16px; }
+      #confirmModal .confirm-modal-content { padding:16px; }
+      #confirmModal .confirm-item { grid-template-columns:1fr; gap:4px; }
+    }
     .board-filter-toggle,.board-mobile-views { display:none; }
     @media(max-width:1100px){ .board-week { grid-template-columns:repeat(4,minmax(0,1fr)); } }
     @media(max-width:700px){
@@ -1332,163 +1362,144 @@
     <div class="container" style="max-width:1400px;">
       <div class="card">
         <h2 style="margin-bottom:10px;color:#333;">変化点カードの登録</h2>
-        <div class="workflow-rule-box">変化点が判明したら発信部署が速やかに登録します。事前に内容と実施日が分かる場合は「計画」、それ以外は「計画外」です。登録日は起票日として自動記録されます。</div>
-
+        <div class="workflow-rule-box">計画：事前に計画した変更（日程未定でも登録可） ／ 計画外：突発的に発生した変更</div>
         <form id="plannedForm">
-          <div class="form-row">
-            <div class="form-group">
-              <label>計画区分<span class="required">*</span></label>
-              <select id="planType" required>
-                <option value="planned">計画</option>
-                <option value="sudden">計画外</option>
-              </select>
+          <section class="registration-section" aria-labelledby="registrationSubject">
+            <h3 id="registrationSubject">1. 変更する内容・対象</h3>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="planType">計画区分<span class="required">*</span></label>
+                <select id="planType" required><option value="planned">計画</option><option value="sudden">計画外</option></select>
+              </div>
+              <div class="form-group">
+                <label for="planCategory">変化点分類<span class="required">*</span></label>
+                <select id="planCategory" required><option value="">選択してください</option><option value="人">人</option><option value="方法">方法</option><option value="材料">材料</option><option value="金型">金型</option><option value="設備">設備</option></select>
+              </div>
+              <div class="form-group">
+                <label for="planLineName">対象ライン名<span class="required">*</span></label>
+                <input type="text" id="planLineName" list="lineList2" required placeholder="例: 94-300 / RL1 など">
+                <datalist id="lineList2"></datalist>
+              </div>
+              <div class="form-group">
+                <label for="planProcessName">工程名・作業内容<span class="required">*</span></label>
+                <input type="text" id="planProcessName" required placeholder="例: ブッシュ圧入 / 設備オペレータ">
+              </div>
+              <div class="form-group">
+                <label for="planSerialNo">対象整理No（任意）</label>
+                <input type="text" id="planSerialNo" list="serialList2" placeholder="例: 6769">
+                <datalist id="serialList2"></datalist>
+              </div>
             </div>
             <div class="form-group">
-              <label>変化点分類<span class="required">*</span></label>
-              <select id="planCategory" required>
-                <option value="">選択してください</option>
-                <option value="人">人</option>
-                <option value="方法">方法</option>
-                <option value="材料">材料</option>
-                <option value="金型">金型</option>
-                <option value="設備">設備</option>
-              </select>
+              <label for="planContent">変化点内容<span class="required">*</span></label>
+              <textarea id="planContent" required placeholder="変更前：&#10;変更後：&#10;変更理由："></textarea>
             </div>
+          </section>
+          <section class="registration-section" aria-labelledby="registrationSchedule">
+            <h3 id="registrationSchedule">2. 発信・発生部署と日程</h3>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="planDepartment">発信部署（起票する部署）<span class="required">*</span></label>
+                <select id="planDepartment" required><option value="">選択してください</option></select>
+              </div>
+              <div class="form-group">
+                <label for="planDepartmentOccur">発生部署（最初に対応する部署）<span class="required">*</span></label>
+                <select id="planDepartmentOccur" required><option value="">選択してください</option></select>
+              </div>
+            </div>
+            <label class="registration-date-choice"><input type="checkbox" id="planDateUndecided"> 日程未定（後から発生部署が予定日を入力）</label>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="planDate" id="planDateLabel">切替予定日<span class="required">*</span></label>
+                <input type="date" id="planDate" required>
+              </div>
+              <div class="form-group">
+                <label for="planTime" id="planTimeLabel">切替予定時刻（任意）</label>
+                <input type="time" id="planTime" step="60">
+              </div>
+            </div>
+          </section>
+          <section class="registration-section" aria-labelledby="registrationWorkflow">
+            <h3 id="registrationWorkflow">3. 確認・承認してもらう部署と項目</h3>
+            <p id="planUnplannedCheck" hidden>計画外は品質の品管チェックのみ。対応者チェック・部署ごとの承認回覧はありません。</p>
             <div class="form-group">
-              <label for="planQualityEvaluation">品質評価<span class="required">*</span></label>
-              <select id="planQualityEvaluation" required><option value="no">不要</option><option value="yes">要</option></select>
+              <label>対応者に確認してもらう項目（対象の選択）</label>
+              <div class="hint" style="margin-bottom:8px;">対象項目の選択であり、確認完了の記録ではありません。</div>
+              <div id="planChecklistPreview" class="checklist-panel"><div class="checklist-empty">変化点分類を選択してください</div></div>
+              <div class="approval-add" style="margin-top:10px;">
+                <input type="text" id="planCustomCheckText" aria-label="追加の確認項目" placeholder="対応者に確認してほしい項目">
+                <button type="button" id="btnAddPlanCustomCheck">追加</button>
+              </div>
+              <div id="planCustomCheckList"></div>
+            </div>
+            <section id="planRouteSection" class="form-group">
+              <label>確認・承認の回覧順（発信部署を含め最大5部署）</label>
+              <div id="planRouteSummary" class="route-summary"></div>
+              <div id="planRouteRows"></div>
+              <button type="button" id="addRouteDepartment" class="btn btn-secondary">＋ 回覧先部署を追加</button>
+            </section>
+          </section>
+          <section class="registration-section" aria-labelledby="registrationEvaluation">
+            <h3 id="registrationEvaluation">4. 品質評価・切替便の管理</h3>
+            <div class="form-group">
+              <label for="planQualityEvaluation">品技Gへの品質評価依頼<span class="required">*</span></label>
+              <select id="planQualityEvaluation" required><option value="no">不要</option><option value="yes">要（品技Gに評価依頼メールを送る）</option></select>
               <small id="planQualityRequiredNote" hidden>溶接は品質評価必須</small>
             </div>
-          </div>
-
-          <div class="form-row">
             <div class="form-group">
-              <label>発信部署（起票部署）<span class="required">*</span></label>
-              <select id="planDepartment" required><option value="">選択してください</option></select>
-              <div class="hint">保存先:planneddepartment</div>
+              <label for="planDeliveryRequired">製品箱のQRで切替納入便を記録する（切替管理）</label>
+              <select id="planDeliveryRequired"><option value="no">不要（箱添付用QRは発行しない）</option><option value="yes">要（QRで切替便を記録・通知する）</option></select>
             </div>
-            <div class="form-group">
-              <label>変化点発生部署<span class="required">*</span></label>
-              <select id="planDepartmentOccur" required><option value="">選択してください</option></select>
-              <div class="hint">保存先:department</div>
+            <div id="planDeliverySettings" hidden>
+              <div class="form-group">
+                <label>切替便が登録されたときの通知先（複数可）</label>
+                <div id="planDeliveryTargets" class="distribution-options">
+                  <label class="distribution-option"><input type="checkbox" value="工程変更" checked><span>工程変更</span></label>
+                  <label class="distribution-option"><input type="checkbox" value="品質"><span>品質</span></label>
+                  <label class="distribution-option"><input type="checkbox" value="物流G"><span>物流G</span></label>
+                </div>
+                <small>発信部署の通知先にも配信</small>
+              </div>
+              <div class="form-group">
+                <label>物流Gへの追加指示（QR読取り時に表示）</label>
+                <div id="planLogisticsSelections" class="distribution-options">
+                  <label class="distribution-option"><input type="checkbox" value="明示添付"><span>明示添付</span></label>
+                  <label class="distribution-option"><input type="checkbox" value="エフ添付"><span>エフ添付</span></label>
+                  <label class="distribution-option"><input type="checkbox" value="品質へ連絡"><span>品質へ連絡</span></label>
+                </div>
+                <label for="planLogisticsInstruction">その他の指示（任意）</label>
+                <textarea id="planLogisticsInstruction" maxlength="2000" rows="3"></textarea>
+                <div class="registration-logistics-preview"><strong>QR読取り時の指示内容</strong><div id="planLogisticsPreview" aria-live="polite"></div></div>
+              </div>
             </div>
-            <div class="form-group">
-              <label>対象ライン名<span class="required">*</span></label>
-              <input type="text" id="planLineName" list="lineList2" required placeholder="例: 94-300 / RL1 など">
-              <datalist id="lineList2"></datalist>
-              <div class="hint">保存先:lineName</div>
-            </div>
-            <div class="form-group">
-              <label>工程名・作業内容<span class="required">*</span></label>
-              <input type="text" id="planProcessName" required placeholder="例: ブッシュ圧入 / 設備オペレータ">
-            </div>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>対象整理No</label>
-              <input type="text" id="planSerialNo" list="serialList2" placeholder="例: 6769">
-              <datalist id="serialList2"></datalist>
-              <div class="hint">保存先:serialNo</div>
-            </div>
-            <div class="form-group">
-              <label>実施予定日・実施日</label>
-              <input type="date" id="planDate">
-              <label><input type="checkbox" id="planDateUndecided"> 切替え日未確定</label>
-              <div class="hint">計画は予定日、計画外は実施日を入力</div>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>切替え時刻（任意）</label>
-            <input type="time" id="planTime" step="60">
-            <div class="hint">保存先:occurrenceTime（切替え時刻）</div>
-          </div>
-
-          <div class="form-group">
-            <label>変化点内容<span class="required">*</span></label>
-            <textarea id="planContent" required placeholder="変化点の詳細内容を入力..."></textarea>
-          </div>
-
-          <div class="form-group">
-            <label id="distributionLabel">展開先<span class="required">*</span></label>
-            <div id="planDistributionDepartments" class="distribution-options" role="group" aria-labelledby="distributionLabel"></div>
-          </div>
-          <div class="form-group">
-            <label for="planDeliveryRequired">切替管理</label>
-            <select id="planDeliveryRequired"><option value="no">不要</option><option value="yes">要</option></select>
-          </div>
-          <div id="planDeliverySettings" hidden>
-          <div class="form-group">
-            <label>切替便の通知先（複数可）</label>
-            <div id="planDeliveryTargets" class="distribution-options">
-              <label class="distribution-option"><input type="checkbox" value="工程変更" checked><span>工程変更</span></label>
-              <label class="distribution-option"><input type="checkbox" value="品質"><span>品質</span></label>
-              <label class="distribution-option"><input type="checkbox" value="物流G"><span>物流G</span></label>
-            </div>
-            <small>発信部署の通知先にも配信</small>
-          </div>
-          <div class="form-group">
-            <label>物流Gへの指示（複数可）</label>
-            <div id="planLogisticsSelections" class="distribution-options">
-              <label class="distribution-option"><input type="checkbox" value="明示添付"><span>明示添付</span></label>
-              <label class="distribution-option"><input type="checkbox" value="エフ添付"><span>エフ添付</span></label>
-              <label class="distribution-option"><input type="checkbox" value="品質へ連絡"><span>品質へ連絡</span></label>
-            </div>
-            <label for="planLogisticsInstruction">その他の指示（任意）</label>
-            <textarea id="planLogisticsInstruction" maxlength="2000" rows="3"></textarea>
-          </div>
-          </div>
-
-          <div class="form-group">
-            <label>分類別チェック項目</label>
-            <div class="hint" style="margin-bottom:8px;">対象外の項目はチェックを外せます。発信部署独自の確認項目も追加できます。</div>
-            <div id="planChecklistPreview" class="checklist-panel"><div class="checklist-empty">変化点分類を選択してください</div></div>
-            <div class="approval-add" style="margin-top:10px;">
-              <input type="text" id="planCustomCheckText" placeholder="対応者に確認してほしい項目">
-              <button type="button" id="btnAddPlanCustomCheck">追加</button>
-            </div>
-            <div id="planCustomCheckList" class="custom-check-list"></div>
-          </div>
-
-          <section id="planRouteSection" class="form-group">
-            <label>追加の回覧先部署</label>
-            <div id="planRouteSummary" class="route-summary"></div>
-            <div id="planRouteRows"></div>
-            <button type="button" id="addRouteDepartment" class="btn btn-secondary">＋ 回覧先部署を追加</button>
           </section>
-          <div class="form-group">
-            <label>📎 関連資料アップロード（5MBまで）</label>
-            <div class="file-upload-area" id="fileUploadArea">
-              <input type="file" id="planDocumentFile" accept="*/*" style="display:none;">
-              <div>📁 クリックまたはドラッグ&ドロップでファイルを選択</div>
-              <div style="font-size:.8rem;color:#888;margin-top:8px;">対応形式: PDF, 画像, Excel, Word など（最大5MB）</div>
+          <section class="registration-section" aria-labelledby="registrationNotification">
+            <h3 id="registrationNotification">5. 登録情報の通知先・資料</h3>
+            <div class="form-group">
+              <label id="distributionLabel">登録情報を知らせる先（複数可）</label>
+              <div id="planDistributionDepartments" class="distribution-options" role="group" aria-labelledby="distributionLabel"></div>
             </div>
-            <div id="filePreview" style="display:none;"></div>
-            <div id="uploadProgress" style="display:none;margin-top:10px;height:6px;background:#e0e0e0;border-radius:3px;overflow:hidden;">
-              <div id="uploadProgressBar" style="height:100%;background:linear-gradient(135deg, #667eea, #764ba2);width:0%;transition:width .3s;"></div>
+            <div class="form-group">
+              <label>関連資料（任意・5MBまで）</label>
+              <div class="file-upload-area" id="fileUploadArea">
+                <input type="file" id="planDocumentFile" accept="*/*" style="display:none;">
+                <div>クリックまたはドラッグ&amp;ドロップでファイルを選択</div>
+                <div style="font-size:.8rem;color:#888;margin-top:8px;">PDF, 画像, Excel, Word など</div>
+              </div>
+              <div id="filePreview" style="display:none;"></div>
+              <div id="uploadProgress" style="display:none;margin-top:10px;height:6px;background:#e0e0e0;border-radius:3px;overflow:hidden;">
+                <div id="uploadProgressBar" style="height:100%;background:#17624c;width:0%;transition:width .3s;"></div>
+              </div>
             </div>
-            <div class="hint">保存先：documentUrl（Storageにアップロード）</div>
-          </div>
-
-          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-            <button type="button" id="btnRegisterPlanned" class="btn btn-primary" style="flex:1;min-width:140px;padding:14px;font-size:1.05rem;">
-              📤 登録する
-            </button>
-            <button type="button" id="btnExportLastPlannedCSV" class="btn btn-secondary btn-disabled" style="flex:1;min-width:120px;padding:14px;font-size:1.05rem;">
-              ⬇ CSV出力
-            </button>
-            <button type="button" id="btnExportLastPlannedQR" class="btn btn-secondary btn-disabled" style="flex:1;min-width:120px;padding:14px;font-size:1.05rem;">
-              📱 ワークフローQR
-            </button>
-          </div>
-          <div class="hint" style="margin-top:8px;">
-              ※「CSV出力」「ワークフローQR」は、最後に登録した変化点の内容を出力します
-          </div>
+          </section>
+          <p id="planRegistrationError" class="registration-error" role="alert" hidden></p>
+          <button type="button" id="btnRegisterPlanned" class="btn btn-primary registration-submit">登録内容を確認</button>
           <div id="registrationResult" class="registration-result" hidden role="status">
             <strong>変化点カードを印刷して現場リーダーへ渡してください</strong>
             <button type="button" id="btnPrintLastCard" class="btn btn-primary">印刷する</button>
             <button type="button" id="btnOpenLastCard" class="btn btn-primary">登録したカードを開く</button>
+            <button type="button" id="btnExportLastPlannedCSV" class="btn btn-secondary btn-disabled">CSV出力</button>
+            <button type="button" id="btnExportLastPlannedQR" class="btn btn-secondary btn-disabled">ワークフローQR</button>
           </div>
         </form>
 
@@ -1734,7 +1745,7 @@
       <div class="confirm-modal-body">
         <div id="confirmContent"></div>
         <div class="confirm-modal-buttons">
-          <button class="confirm-btn confirm-btn-cancel" id="btnConfirmCancel">キャンセル</button>
+          <button class="confirm-btn confirm-btn-cancel" id="btnConfirmCancel">入力に戻る</button>
           <button class="confirm-btn confirm-btn-confirm" id="btnConfirmOk">登録する</button>
         </div>
       </div>
@@ -2282,7 +2293,9 @@
     });
     document.getElementById('btnCardPrint').addEventListener('click', () => window.printChangeCard());
     document.getElementById('btnBoxCard').addEventListener('click',openBoxCardSettings);
-    document.getElementById('planDeliveryRequired').addEventListener('change',()=>{document.getElementById('planDeliverySettings').hidden=document.getElementById('planDeliveryRequired').value!=='yes';});
+    document.getElementById('planDeliveryRequired').addEventListener('change',()=>{document.getElementById('planDeliverySettings').hidden=document.getElementById('planDeliveryRequired').value!=='yes';renderPlanLogisticsPreview();});
+    document.getElementById('planLogisticsSelections').addEventListener('change',renderPlanLogisticsPreview);
+    document.getElementById('planLogisticsInstruction').addEventListener('input',renderPlanLogisticsPreview);
     document.getElementById('btnOpenLastCard').addEventListener('click', () => {
       if (!lastRegisteredPlanned) return;
       const item = changepointData.find(p => p._id === lastRegisteredPlanned.docId) || { ...lastRegisteredPlanned, _id:lastRegisteredPlanned.docId };
@@ -2548,13 +2561,15 @@
       const box = document.getElementById('planChecklistPreview');
       if (!box) return;
       const unplanned = document.getElementById('planType')?.value === 'sudden';
+      document.getElementById('planUnplannedCheck').hidden = !unplanned;
       document.getElementById('planCategory').required = !unplanned;
       document.getElementById('planCategory').previousElementSibling.innerHTML = unplanned ? '変化点分類（後日選択可）' : '変化点分類<span class="required">*</span>';
       document.getElementById('planCustomCheckText').parentElement.hidden = unplanned;
       document.getElementById('planCustomCheckList').hidden = unplanned;
       box.previousElementSibling.hidden = unplanned;
       box.parentElement.hidden = unplanned;
-      box.parentElement.querySelector('label').textContent = (document.getElementById('planDepartmentOccur').value || '発生部署')+'の確認項目';
+      box.parentElement.querySelector('label').textContent = (document.getElementById('planDepartmentOccur').value || '発生部署')+'の対応者に確認してもらう項目（対象の選択）';
+      renderPlanLogisticsPreview();
       if (unplanned){ box.innerHTML = ''; return; }
       const category = document.getElementById('planCategory')?.value || '';
       if (!category){ box.innerHTML = '<div class="checklist-empty">変化点分類を選択してください</div>'; return; }
@@ -2569,6 +2584,7 @@
       const box = document.getElementById('planCustomCheckList');
       if (!box) return;
       box.innerHTML = plannedCustomChecklist.map((name,index) => `<span class="custom-check-tag">${escapeHtml(name)}<button type="button" onclick="removePlanCustomCheck(${index})" title="削除">×</button></span>`).join('');
+      renderPlanLogisticsPreview();
     }
 
     window.removePlanCustomCheck = function(index){
@@ -3019,7 +3035,11 @@
         showQRModal(buildWorkflowUrl(lastRegisteredPlanned.docId || lastRegisteredPlanned._id));
       });
 
+      document.getElementById('plannedForm').addEventListener('submit',event=>{event.preventDefault();document.getElementById('btnRegisterPlanned').click();});
+      document.getElementById('plannedForm').addEventListener('input',event=>{event.target.removeAttribute('aria-invalid');document.getElementById('planRegistrationError').hidden=true;});
       document.getElementById('btnRegisterPlanned').addEventListener('click', () => {
+        document.getElementById('planRegistrationError').hidden=true;
+        document.querySelectorAll('#plannedForm [aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));
         const type = document.getElementById('planType').value || '';
         const planneddepartment = document.getElementById('planDepartment').value || '';
         const department = document.getElementById('planDepartmentOccur').value || '';
@@ -3028,15 +3048,15 @@
         const processName = document.getElementById('planProcessName').value.trim() || '';
         const content  = document.getElementById('planContent').value || '';
         const occurrenceDate = document.getElementById('planDate').value || '';
-        if (!['planned','sudden'].includes(type)){ alert('計画区分を選択してください'); return; }
-        if (!planneddepartment){ alert('発信部署を選択してください'); return; }
-        if (!category && type === 'planned'){ alert('変化点分類を選択してください'); return; }
-        if (!department){ alert('変化点発生部署を選択してください'); return; }
-        if (!lineName){ alert('対象ライン名を入力してください'); return; }
-        if (!processName){ alert('工程名・作業内容を入力してください'); return; }
-        if (!occurrenceDate && !(type === 'planned' && document.getElementById('planDateUndecided').checked)){ alert('実施予定日・実施日を入力するか、切替え日未確定を選択してください'); return; }
-        if (type === 'planned' && !buildRecordChecklist(category).length){ alert('少なくとも1件のチェック項目を対象として残してください'); return; }
-        if (!content.trim()){ alert('変化点内容を入力してください'); return; }
+        if (!['planned','sudden'].includes(type))return showPlanRegistrationError('計画区分を選択してください','planType');
+        if (!category && type === 'planned')return showPlanRegistrationError('変化点分類を選択してください','planCategory');
+        if (!lineName)return showPlanRegistrationError('対象ライン名を入力してください','planLineName');
+        if (!processName)return showPlanRegistrationError('工程名・作業内容を入力してください','planProcessName');
+        if (!content.trim())return showPlanRegistrationError('変化点内容を入力してください','planContent');
+        if (!planneddepartment)return showPlanRegistrationError('発信部署を選択してください','planDepartment');
+        if (!department)return showPlanRegistrationError('発生部署を選択してください','planDepartmentOccur');
+        if (!occurrenceDate && !(type === 'planned' && document.getElementById('planDateUndecided').checked))return showPlanRegistrationError(type==='planned'?'切替予定日を入力するか、日程未定を選択してください':'実際の切替日を入力してください','planDate');
+        if (type === 'planned' && !buildRecordChecklist(category).length)return showPlanRegistrationError('少なくとも1件の確認項目を対象として選択してください','planCustomCheckText');
         showConfirmDialog();
       });
 
@@ -3075,11 +3095,12 @@
       document.getElementById('planRouteSummary').textContent=[source,first,...plannedRoute.map(x=>x.department || '部署未選択')].join(' → ');
       document.getElementById('planRouteRows').innerHTML=plannedRoute.map((step,index)=>`<div class="route-editor-row"><div class="route-editor-heading"><label for="routeDept${index}">${index+3}部署目</label><div class="route-editor-actions"><button type="button" title="前へ移動" aria-label="${index+3}部署目を前へ移動" ${index===0?'disabled':''} onclick="moveRouteDepartment(${index},-1)">↑</button><button type="button" title="後ろへ移動" aria-label="${index+3}部署目を後ろへ移動" ${index===plannedRoute.length-1?'disabled':''} onclick="moveRouteDepartment(${index},1)">↓</button><button type="button" title="部署を削除" aria-label="${index+3}部署目を削除" onclick="removeRouteDepartment(${index})">×</button></div></div><select id="routeDept${index}" aria-label="${index+3}部署目" onchange="setRouteDepartment(${index},this.value)"><option value="">選択してください</option>${masterDepartments.map(name=>`<option value="${escapeAttr(name)}" ${name===step.department?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select>${renderRouteCheckInputs(step,index)}</div>`).join('');
       document.getElementById('addRouteDepartment').disabled=plannedRoute.length>=3;
+      renderPlanLogisticsPreview();
     }
     window.setRouteDepartment=(index,value)=>{plannedRoute[index].department=value;renderPlanRoute();renderDistributionDepartments();};
-    window.setRouteChecks=(index,value)=>{plannedRoute[index].checks=value;};
+    window.setRouteChecks=(index,value)=>{plannedRoute[index].checks=value;renderPlanLogisticsPreview();};
     window.setRoutePreset=(index,n,checked)=>{const step=plannedRoute[index],label=ROUTE_CHECK_PRESETS[n];if(!step || !label)return;step.presets=[...new Set([...(step.presets || []).filter(x=>x!==label),...(checked?[label]:[])])];renderPlanRoute();};
-    window.setRouteSampleCount=(index,value)=>{plannedRoute[index].sampleCount=value;};
+    window.setRouteSampleCount=(index,value)=>{plannedRoute[index].sampleCount=value;renderPlanLogisticsPreview();};
     window.moveRouteDepartment=(index,offset)=>{const next=index+offset;if(next<0 || next>=plannedRoute.length)return;[plannedRoute[index],plannedRoute[next]]=[plannedRoute[next],plannedRoute[index]];renderPlanRoute();};
     window.removeRouteDepartment=index=>{plannedRoute.splice(index,1);renderPlanRoute();renderDistributionDepartments();};
     document.getElementById('addRouteDepartment').addEventListener('click',()=>{if(plannedRoute.length>=3)return;plannedRoute.push({department:'',checks:''});renderPlanRoute();});
@@ -3109,32 +3130,70 @@
     }
     function renderDistributionDepartments(){
       const required = new Set([document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value,...routeDepartmentNames()].filter(Boolean));
-      const names = [...new Set([...masterDepartments,...required])];
-      for (const name of additionalDistributionDepartments) if (!names.includes(name)) additionalDistributionDepartments.delete(name);
+      const names = [...new Set([...masterDepartments,...required,...DISTRIBUTION_GROUPS])];
+      for (const name of additionalDistributionDepartments) if (!masterDepartments.includes(name) && !required.has(name)) additionalDistributionDepartments.delete(name);
       document.getElementById('planDistributionDepartments').innerHTML = names.map(name => {
+        const isDepartment=masterDepartments.includes(name) || required.has(name);
+        const isGroup=DISTRIBUTION_GROUPS.includes(name);
+        const qualityRequired=name==='品技G' && planQualityEvaluationRequired();
+        const mandatory=required.has(name) || qualityRequired;
+        const departmentSelected=required.has(name) || additionalDistributionDepartments.has(name);
+        const groupSelected=isGroup && selectedDistributionGroups().includes(name);
         const matches = deptDocs.filter(d => d.name === name);
-        let available = false;
-        try{ available = matches.length === 1 && parseDepartmentEmails(matches[0].distributionEmail).length > 0; }catch(_){}
-        return `<label class="distribution-option"><input type="checkbox" value="${escapeAttr(name)}" ${required.has(name) || additionalDistributionDepartments.has(name) ? 'checked' : ''} ${required.has(name) ? 'disabled' : ''}><span>${escapeHtml(name)}${required.has(name) ? '（必須）' : ''}${available ? '' : '<small>展開先アドレス未設定</small>'}</span></label>`;
-      }).join('');
-      document.getElementById('planDistributionDepartments').insertAdjacentHTML('beforeend',DISTRIBUTION_GROUPS.map(name=>{
         const entry=distributionDocs.find(x=>x.id===name);
-        let available=false;
-        try{available=parseDepartmentEmails(entry?.distributionEmail).length>0;}catch(_){}
-        const mandatory=name==='品技G' && planQualityEvaluationRequired();
-        return `<label class="distribution-option"><input type="checkbox" data-distribution-group value="${escapeAttr(name)}" ${selectedDistributionGroups().includes(name)?'checked':''} ${mandatory?'disabled':''}><span>${escapeHtml(name)}${mandatory?'（必須）':''}${available?'':'<small>展開先アドレス未設定</small>'}</span></label>`;
-      }).join(''));
+        let deptAvailable=false,groupAvailable=false;
+        try{deptAvailable=matches.length===1 && parseDepartmentEmails(matches[0].distributionEmail).length>0;}catch(_){}
+        try{groupAvailable=parseDepartmentEmails(entry?.distributionEmail).length>0;}catch(_){}
+        const missing=(departmentSelected && !deptAvailable) || (groupSelected && !groupAvailable) || (!departmentSelected && !groupSelected && ((isDepartment && !deptAvailable) || (isGroup && !groupAvailable)));
+        return `<label class="distribution-option"><input type="checkbox" ${isDepartment?'data-distribution-department':''} ${isGroup?'data-distribution-group':''} value="${escapeAttr(name)}" ${departmentSelected || groupSelected?'checked':''} ${mandatory?'disabled':''}><span>${escapeHtml(name)}${mandatory?'（自動追加）':''}${qualityRequired?'<small>品質評価の依頼先</small>':''}${missing?'<small>通知先アドレス未設定あり</small>':''}</span></label>`;
+      }).join('');
     }
     ['planDepartment','planDepartmentOccur','planQualityEvaluation'].forEach(id => document.getElementById(id).addEventListener('change',renderDistributionDepartments));
     document.getElementById('planDistributionDepartments').addEventListener('change',event => {
       if (event.target.type !== 'checkbox' || event.target.disabled) return;
-      const selected=event.target.hasAttribute('data-distribution-group')?additionalDistributionGroups:additionalDistributionDepartments;
-      if (event.target.checked) selected.add(event.target.value);
-      else selected.delete(event.target.value);
+      for(const [attribute,selected] of [['data-distribution-group',additionalDistributionGroups],['data-distribution-department',additionalDistributionDepartments]]){
+        if(!event.target.hasAttribute(attribute))continue;
+        if (event.target.checked) selected.add(event.target.value);
+        else selected.delete(event.target.value);
+      }
+      renderDistributionDepartments();
     });
 
+    function inheritedPlanLogisticsInstructions(){
+      if(document.getElementById('planType').value!=='planned')return [];
+      if(document.getElementById('planDepartmentOccur').value==='物流G')return buildRecordChecklist(document.getElementById('planCategory').value).map(x=>x.label);
+      const step=plannedRoute.find(x=>x.department==='物流G');
+      if(!step)return [];
+      const presets=(step.presets || []).map(x=>x==='サンプル提出'?`サンプル${step.sampleCount || '（個数未入力）'}個提出`:x);
+      return [...new Set([...presets,...String(step.checks || '').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)])];
+    }
+    function selectedPlanLogisticsInstructions(){
+      return Array.from(document.querySelectorAll('#planLogisticsSelections input:checked:not(:disabled)'),x=>x.value);
+    }
+    function renderPlanLogisticsPreview(){
+      const inherited=inheritedPlanLogisticsInstructions();
+      for(const input of document.querySelectorAll('#planLogisticsSelections input')){
+        // Keep explicit choices separate from instructions inherited from the approval route.
+        if(!input.disabled)input.dataset.explicit=String(input.checked);
+        input.disabled=inherited.includes(input.value);
+        input.checked=input.disabled || input.dataset.explicit==='true';
+        input.nextElementSibling.textContent=input.value+(input.disabled?'（回覧項目から反映）':'');
+      }
+      const labels=[...new Set([...inherited,...selectedPlanLogisticsInstructions()])];
+      const note=document.getElementById('planLogisticsInstruction').value.trim();
+      document.getElementById('planLogisticsPreview').innerHTML=(labels.length?`<ul>${labels.map(x=>`<li>${escapeHtml(x)}</li>`).join('')}</ul>`:'')+(note?`<p>${escapeHtml(note)}</p>`:'')+(!labels.length && !note?'指示なし':'');
+    }
+
+    function showPlanRegistrationError(message,id){
+      const error=document.getElementById('planRegistrationError');
+      error.textContent=message;error.hidden=false;
+      const field=document.getElementById(id);
+      field?.insertAdjacentElement('afterend',error);
+      field?.setAttribute('aria-invalid','true');
+      field?.focus();field?.scrollIntoView({block:'center',behavior:'smooth'});
+    }
     function showConfirmDialog(){
-      try{buildDepartmentRoute(document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value,buildRecordChecklist(document.getElementById('planCategory').value),[]);}catch(error){alert(error.message);return;}
+      try{buildDepartmentRoute(document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value,buildRecordChecklist(document.getElementById('planCategory').value),[]);}catch(error){showPlanRegistrationError(error.message,'addRouteDepartment');return;}
       const type = document.getElementById('planType').value || '';
       const planneddepartment = document.getElementById('planDepartment').value || '';
       const department = document.getElementById('planDepartmentOccur').value || '';
@@ -3151,14 +3210,17 @@
         <div class="confirm-item"><div class="confirm-label">変化点分類</div><div class="confirm-value">${escapeHtml(category)}</div></div>
         <div class="confirm-item"><div class="confirm-label">変化点発生部署</div><div class="confirm-value">${escapeHtml(department)}</div></div>
         <div class="confirm-item"><div class="confirm-label">品質評価</div><div class="confirm-value">${planQualityEvaluationRequired()?'要':'不要'}</div></div>
-        <div class="confirm-item"><div class="confirm-label">切替管理</div><div class="confirm-value">${document.getElementById('planDeliveryRequired').value==='yes'?'要 / '+Array.from(document.querySelectorAll('#planDeliveryTargets input:checked'),x=>escapeHtml(x.value)).concat('発信部署').join('、'):'不要'}</div></div>
-        <div class="confirm-item"><div class="confirm-label">展開先</div><div class="confirm-value">${[...selectedDistributionDepartments(),...selectedDistributionGroups()].map(escapeHtml).join('、')}</div></div>
+        <div class="confirm-item"><div class="confirm-label">切替便の記録・通知</div><div class="confirm-value">${document.getElementById('planDeliveryRequired').value==='yes'?'要 / 通知先：'+[...new Set(Array.from(document.querySelectorAll('#planDeliveryTargets input:checked'),x=>x.value).concat(planneddepartment))].map(escapeHtml).join('、'):'不要（箱添付用QRなし）'}</div></div>
+        <div class="confirm-item"><div class="confirm-label">登録情報の通知先</div><div class="confirm-value">${[...new Set([...selectedDistributionDepartments(),...selectedDistributionGroups()])].map(escapeHtml).join('、')}</div></div>
         <div class="confirm-item"><div class="confirm-label">対象ライン名</div><div class="confirm-value">${escapeHtml(lineName)}</div></div>
         <div class="confirm-item"><div class="confirm-label">工程名・作業内容</div><div class="confirm-value">${escapeHtml(processName)}</div></div>
         <div class="confirm-item"><div class="confirm-label">整理No</div><div class="confirm-value">${escapeHtml(serialNo || '(なし)')}</div></div>
         <div class="confirm-item"><div class="confirm-label">変化点内容</div><div class="confirm-value">${escapeHtml(content)}</div></div>
         <div class="confirm-item"><div class="confirm-label">実施予定日・実施日</div><div class="confirm-value">${escapeHtml(occurrenceDate || '未確定')}</div></div>
         <div class="confirm-item"><div class="confirm-label">確認</div><div class="confirm-value">${type === 'sudden' ? '品質による品管チェック' : `対象 ${buildRecordChecklist(category).length}件 / 対象外 ${plannedExcludedChecklist.size}件`}</div></div>
+        ${type==='planned'?[{department,labels:buildRecordChecklist(category).map(x=>x.label)},...plannedRoute.map(step=>({department:step.department,labels:routeCheckLabels(step)}))].map(step=>`<div class="confirm-item"><div class="confirm-label">${escapeHtml(step.department)}の確認項目</div><div class="confirm-value"><ul>${step.labels.map(label=>`<li>${escapeHtml(label)}</li>`).join('')}</ul></div></div>`).join(''):''}
+        ${document.getElementById('planDeliveryRequired').value==='yes'?`<div class="confirm-item"><div class="confirm-label">QR読取り時の物流指示</div><div class="confirm-value">${document.getElementById('planLogisticsPreview').innerHTML}</div></div>`:''}
+        <div class="confirm-item"><div class="confirm-label">関連資料</div><div class="confirm-value">${escapeHtml(selectedFile?.name || 'なし')}</div></div>
       `;
       document.getElementById('confirmModal').style.display = 'block';
     }
@@ -3233,8 +3295,13 @@
       const checkbox = document.getElementById('planDateUndecided');
       checkbox.disabled = document.getElementById('planType').value !== 'planned';
       if (checkbox.disabled) checkbox.checked = false;
+      checkbox.parentElement.hidden=checkbox.disabled;
       const date = document.getElementById('planDate');
       date.disabled = checkbox.checked;
+      date.required=!checkbox.checked;
+      document.getElementById('planDateLabel').innerHTML=checkbox.checked?'切替予定日（未定）':`${checkbox.disabled?'実際の切替日':'切替予定日'}<span class="required">*</span>`;
+      document.getElementById('planTimeLabel').textContent=checkbox.disabled?'実際の切替時刻（任意）':'切替予定時刻（任意）';
+      document.getElementById('planTime').disabled=checkbox.checked;
       if (checkbox.checked) date.value = '';
     }
 
@@ -3313,7 +3380,7 @@
       const serialNo = document.getElementById('planSerialNo').value.trim() || '';
       const content  = document.getElementById('planContent').value || '';
       const occurrenceDate = document.getElementById('planDate').value || '';
-      const occurrenceTime = document.getElementById('planTime')?.value || '';
+      const occurrenceTime = document.getElementById('planTime').disabled ? '' : document.getElementById('planTime').value || '';
       if (!planneddepartment || !department){ alert('発信部署と変化点発生部署を選択してください'); return; }
       const distributionDepartments = selectedDistributionDepartments();
       const user = auth.currentUser;
@@ -3329,7 +3396,7 @@
         checklistVersion:'snapshot_v1',qualityEvaluationRequired:planQualityEvaluationRequired(),
         deliveryTrackingEnabled:document.getElementById('planDeliveryRequired').value==='yes',
         deliveryNotificationTargets:Array.from(document.querySelectorAll('#planDeliveryTargets input:checked'),x=>x.value),
-        logisticsInstructionSelections:document.getElementById('planDeliveryRequired').value==='yes'?Array.from(document.querySelectorAll('#planLogisticsSelections input:checked'),x=>x.value):[],
+        logisticsInstructionSelections:document.getElementById('planDeliveryRequired').value==='yes'?selectedPlanLogisticsInstructions():[],
         logisticsInstruction:document.getElementById('planDeliveryRequired').value==='yes'?document.getElementById('planLogisticsInstruction').value.trim():'' };
       if (type === 'sudden') Object.assign(data,{workflowKind:'unplanned_response_v2',qualityCheckOnly:true,responseDepartment:'品質',approvalStatus:'draft',approvalRequestedAt:serverTimestamp(),postCheckRevision:0,checklistItems:[],excludedChecklistItems:[]});
       try{Object.assign(data,buildDepartmentRoute(planneddepartment,department,checklistItems,excludedChecklistItems));}catch(error){alert(error.message);return;}
@@ -3347,6 +3414,7 @@
         lastDetailHtmlUrl = null;
         setExportButtonEnabled(true);
         document.getElementById('plannedForm').reset();
+        document.querySelectorAll('#planLogisticsSelections input').forEach(input=>{input.disabled=false;input.checked=false;delete input.dataset.explicit;});
         document.getElementById('planDeliverySettings').hidden=true;
         plannedRoute=[];renderPlanRoute();
         additionalDistributionDepartments.clear();

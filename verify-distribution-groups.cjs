@@ -42,7 +42,7 @@ async function main(){
    await page.locator('#btnRegisterPlanned').click();assert((await page.locator('#confirmModal').textContent()).includes('工程変更'));await page.locator('#btnConfirmOk').click();await page.locator('#registrationPrintDialog').waitFor();
    assert.deepEqual((await page.evaluate(()=>window.__writes[0].distributionGroups)).sort(),['工程変更','品技G','検査G'].sort());assert.equal(await page.evaluate(()=>window.__writes[0].qualityEvaluationRequired),true);assert.deepEqual(await page.evaluate(()=>window.__writes[0].distributionDepartments),['品質','製造']);
    await page.evaluate(()=>document.getElementById('registrationPrintDialog').close());assert(!(await group('工程変更').isChecked()));
-   await page.evaluate(async()=>{window.__masterReadFail=true;await window.__load()});assert((await page.locator('#planDistributionDepartments').textContent()).includes('展開先アドレス未設定'));
+   await page.evaluate(async()=>{window.__masterReadFail=true;await window.__load()});assert((await page.locator('#planDistributionDepartments').textContent()).includes('通知先アドレス未設定'));
    await page.evaluate(()=>{
      history.replaceState({},'', '?changepointId=quality&qualityEvaluation=1');
      window.__records.quality={_id:'quality',_kind:'changepoint',type:'planned',workflowManaged:true,qualityEvaluationRequired:true,approvalStatus:'draft',planneddepartment:'品質',department:'製造',lineName:'94-300',processName:'溶接',serialNo:'7106',content:'品質評価のテスト',checklistItems:[],evidenceAttachments:[]};
