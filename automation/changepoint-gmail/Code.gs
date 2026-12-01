@@ -336,6 +336,7 @@ function notificationStreams() {
     {kind:'quality_result',field:'qualityEvaluationUpdatedAt',cursor:'CURSOR_QUALITY_RESULT'},
     {kind:'content_changed',field:'contentChangedAt',cursor:'CURSOR_CONTENT_CHANGED'},
     {kind:'delivery_switch',field:'deliverySwitchRecordedAt',cursor:'CURSOR_DELIVERY_SWITCH'},
+    {kind:'additional_instructions',field:'additionalInstructionsRequestedAt',cursor:'CURSOR_ADDITIONAL_INSTRUCTIONS'},
     {kind:'route_response',field:'workflowRequestAt',cursor:'CURSOR_ROUTE_RESPONSE'}
   ];
 }
@@ -429,6 +430,7 @@ function collectOverdueReminders() {
 }
 
 function isResultNotificationCurrent(item, kind) {
+  if (kind === 'additional_instructions') return additionalInstructionsCurrent(item);
   if (kind === 'delivery_switch') return deliverySwitchCurrent(item);
   if (kind === 'content_changed') return Boolean(item && item.contentChangedAt && item.contentChangedBy && item.contentChangeSummary);
   if (!item || !(item.type === 'planned' || item.workflowManaged === true)) return false;
@@ -485,10 +487,11 @@ function collectNotificationStream(stream) {
 }
 
 function resolveRecipient(item, departments, kind) {
+  if (kind === 'additional_instructions') return resolveAdditionalInstructionsRecipient(item,departments);
   if (kind === 'delivery_switch') return resolveDeliverySwitchRecipient(item,departments,item.deliveryNotificationTargets?.includes('工程変更')?readDistributionGroups():[]);
   if (kind === 'content_changed') return resolveContentChangeRecipient(item,departments);
   if (isDepartmentRoute(item) && ['approval_request','route_response','overdue_reminder'].includes(kind)) return resolveRouteRecipient(item,departments,kind);
-  if (kind === 'distribution' || kind === 'quality_result') return resolveDistributionRecipient(item,departments,item.qualityEvaluationRequired === true || item.distributionGroups && item.distributionGroups.length ? readDistributionGroups() : []);
+  if (kind === 'distribution' || kind === 'quality_result') return resolveDistributionRecipient(item,departments,item.qualityEvaluationRequired === true || item.distributionGroups && item.distributionGroups.length ? readDistributionGroups() : [],kind!=='distribution');
   if (kind === 'overdue_reminder') {
     if (item.type === 'sudden') return resolveRecipient(item,departments,'approval_request');
     if (item.approvalStatus !== 'sender_approved' && item.approvalStatus !== 'post_check') return resolveRecipient(item,departments,'approval_request');
@@ -513,10 +516,10 @@ function resolveRecipient(item, departments, kind) {
   return {email:emails.join(','),emails:emails,name:name,department:department};
 }
 
-function resolveDistributionRecipient(item, departments, groups = []) {
+function resolveDistributionRecipient(item, departments, groups = [], includeAdditional = true) {
   if (!Array.isArray(item.distributionDepartments) || item.distributionDepartments.some(name => typeof name !== 'string' || !name.trim()) ||
       !item.planneddepartment || !item.department) throw new Error('展開先部署が不正です。');
-  const names = [...new Set([item.planneddepartment,...routeDepartmentNames(item)].concat(item.distributionDepartments))];
+  const names = [...new Set([item.planneddepartment,...routeDepartmentNames(item),...(includeAdditional?additionalInstructionEntries(item).map(x=>x.department):[])].concat(item.distributionDepartments))];
   const addresses = [];
   names.forEach(name => {
     const matches = departments.filter(d => d.name === name);
@@ -546,6 +549,53 @@ function productionDateMessageLines(item) {
       item.activatedAt || item.effectiveAt || item.isActivated || item.effectiveStatus === 'active' || item.activationStatus === 'activated') return [];
   return ['', '生産予定日が未定です。発生部署（' + (item.department || '-') + '）の現場管理者は、次回生産予定日を入力してください。',
     '生産予定日入力リンク:', NOTIFIER.appUrl + '?productionDateId=' + encodeURIComponent(item._name.split('/').pop())];
+}
+
+function additionalInstructionEntries(item) {
+  const entries=item.additionalDepartmentInstructions;
+  if(entries===undefined)return [];
+  if(!Array.isArray(entries)||entries.length>3||entries.some(x=>!x||typeof x.department!=='string'||!x.department.trim()||!Array.isArray(x.instructions)||x.instructions.length>30||x.instructions.some(line=>typeof line!=='string')))throw Error('追加部署への指示の形式が不正です。');
+  return entries;
+}
+
+function additionalInstructionMessageLines(item) {
+  const entries=additionalInstructionEntries(item);
+  if(!entries.length)return [];
+  return ['', '追加部署への指示（メール展開のみ・対応／承認スタンプ不要）',
+    ...entries.flatMap(entry=>['', '【'+entry.department+'】',...(entry.instructions.length?entry.instructions.map(line=>'・'+line):['追加指示なし。上記の変化点情報をご確認ください。'])])];
+}
+
+function additionalInstructionsCurrent(item) {
+  return Boolean(item && item.type==='planned' && !isDepartmentRoute(item) && item.additionalInstructionsRequestedAt && item.receiverConfirmedAt && item.receiverConfirmedBy &&
+    ['receiver_confirmed','approved'].includes(item.approvalStatus) && item.switchStatus!=='canceled' && item.switchState!=='canceled' && !item.canceledAt && additionalInstructionEntries(item).length);
+}
+
+function resolveAdditionalInstructionsRecipient(item, departments) {
+  const names=[...new Set(additionalInstructionEntries(item).map(x=>x.department))],addresses=[];
+  if(!names.length)throw Error('追加部署が設定されていません。');
+  names.forEach(name=>{
+    const matches=departments.filter(x=>x.name===name);
+    if(matches.length!==1)throw Error('追加部署が未登録、または重複しています: '+name);
+    const emails=parseDepartmentEmails(matches[0].distributionEmail);
+    if(!emails.length)throw Error('追加部署の展開先メールアドレスが未設定です: '+name);
+    addresses.push(...emails);
+  });
+  const emails=parseDepartmentEmails(addresses.join(','));
+  if(!areDepartmentRecipientsAllowed(emails))throw Error('許可されていない追加部署の宛先が含まれています。');
+  return {email:emails.join(','),emails,name:names.join('・'),department:names.join('・')};
+}
+
+function additionalInstructionsMessage(item, recipient) {
+  return {to:recipient.email,name:'変化点管理',
+    subject:('【変化点 次工程への連絡】'+(item.department || '-')+'の対応完了 / '+(item.lineName || '-')+' / 整理No '+(item.serialNo || '-')).replace(/[\r\n]/g,' ').slice(0,180),
+    body:[recipient.name+' 各位','', '前工程（'+(item.department || '-')+'）の対応者チェック・対応スタンプが完了しました。下記の指示を確認し、対応をお願いします。',
+      '追加部署の対応・承認スタンプは不要です。前工程の上司承認完了を示す通知ではありません。','',
+      '発信部署: '+(item.planneddepartment || '-'),'対応した部署: '+(item.department || '-'),'対応者: '+item.receiverConfirmedBy,
+      'ライン: '+(item.lineName || '-'),'工程: '+(item.processName || '-'),'整理No: '+(item.serialNo || '-'),
+      '実際の切替日時: '+(item.actualSwitchDate || '-')+' '+(item.actualSwitchTime || '')+'（日本時間）',
+      '','変化点内容:',String(item.content || '').slice(0,4000),...additionalInstructionMessageLines(item),
+      '','変化点情報リンク:',NOTIFIER.appUrl+'?changepointId='+encodeURIComponent(item._name.split('/').pop())+'&view=detail',
+      '','変化点管理アプリからの自動通知です。'].join('\n')};
 }
 
 function distributionMessage(item, recipient) {
@@ -674,6 +724,7 @@ function processApprovalJobs() {
         continue;
       }
       const message = kind === 'approval_request' ? approvalMessage(item, recipient)
+        : kind === 'additional_instructions' ? additionalInstructionsMessage(item,recipient)
         : kind === 'route_response' ? routeResponseMessage(item,recipient)
         : kind === 'content_changed' ? contentChangeMessage(item,recipient)
         : kind === 'delivery_switch' ? deliverySwitchMessage(item,recipient)

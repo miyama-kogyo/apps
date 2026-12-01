@@ -456,3 +456,52 @@ t=deliverySetup();t.env.departments[1].distributionEmail='';t.ctx.pollApprovalNo
 t=deliverySetup();t.env.quota=3;t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0,'all recipients quota');
 t=deliverySetup();t.env.sendError=true;t.ctx.pollApprovalNotifications();t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'uncertain never resent');
 console.log('PASS switch delivery notification: selected targets + origin, dedup, optional management, canceled/stale, master missing, quota and uncertain safeguards.');
+
+t=setup();t.ctx.enableAutomaticMasterRecipients();
+t.env.departments=[
+  {name:'Sender',approverName:'Source Boss',approverEmail:'sourceboss@miyama-unitec.co.jp',distributionEmail:'source@miyama-unitec.co.jp'},
+  {name:'Receiver',approverName:'First Boss',approverEmail:'firstboss@miyama-unitec.co.jp',distributionEmail:'first@miyama-unitec.co.jp'},
+  {name:'物流G',distributionEmail:'logistics@miyama-unitec.co.jp'}
+];
+const emailOnly=record({distributionDepartments:['Sender','Receiver'],distributionRequestedAt:at,
+  additionalDepartmentInstructions:[{department:'物流G',instructions:['明示添付','品質へ連絡','サンプル3個提出']}]});
+const destination=t.ctx.resolveDistributionRecipient(emailOnly,t.env.departments);
+assert(destination.emails.includes('logistics@miyama-unitec.co.jp'));
+const emailBody=t.ctx.additionalInstructionsMessage({...emailOnly,receiverConfirmedBy:'First Worker'},destination).body;
+assert.match(emailBody,/対応／承認スタンプ不要/);assert.match(emailBody,/【物流G】/);assert.match(emailBody,/サンプル3個提出/);
+assert.equal(t.ctx.resolveRecipient({...emailOnly,approvalStatus:'receiver_confirmed'},t.env.departments,'approval_request').email,'firstboss@miyama-unitec.co.jp');
+assert.equal(t.ctx.isDepartmentRoute(emailOnly),false);
+t.env.records=[emailOnly];t.ctx.pollApprovalNotifications();
+assert.equal(t.sent.filter(m=>m.subject.includes('展開')).length,1);
+assert(!t.sent.find(m=>m.subject.includes('展開')).to.includes('logistics'));
+assert.equal(t.sent.filter(m=>m.subject.includes('次工程')).length,0);
+assert.equal(t.sent.filter(m=>m.subject.includes('承認依頼')&&m.to.includes('logistics')).length,0);
+t.ctx.pollApprovalNotifications();assert.equal(t.sent.filter(m=>m.subject.includes('展開')).length,1);
+assert.deepEqual(Array.from(t.ctx.additionalInstructionMessageLines(record())),[]);
+assert.throws(()=>t.ctx.additionalInstructionEntries({...emailOnly,additionalDepartmentInstructions:[{department:'物流G',instructions:'bad'}]}));
+const additionalEnv=structuredClone(t.env.departments);
+function additionalSetup(patch={}){
+  const t=setup();t.ctx.enableAutomaticMasterRecipients();t.env.departments=structuredClone(additionalEnv);
+  t.env.records=[{...structuredClone(emailOnly),approvalStatus:'receiver_confirmed',approvalRequestedAt:undefined,distributionRequestedAt:undefined,
+    receiverConfirmedBy:'First Worker',receiverConfirmedAt:at,additionalInstructionsRequestedAt:at,...patch}];
+  return t;
+}
+t=additionalSetup();t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1);assert.equal(t.sent[0].to,'logistics@miyama-unitec.co.jp');assert.match(t.sent[0].subject,/次工程/);assert.match(t.sent[0].body,/サンプル3個提出/);assert.match(t.sent[0].body,/view=detail/);
+t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'no duplicate next-process mail');
+t=additionalSetup();
+t.env.departments.push({name:'Second',distributionEmail:'second@miyama-unitec.co.jp,logistics@miyama-unitec.co.jp'},{name:'Third',distributionEmail:'third@miyama-unitec.co.jp'});
+t.env.records[0].additionalDepartmentInstructions.push({department:'Second',instructions:['エフ添付']},{department:'Third',instructions:['品質へ連絡']});
+t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'all three added departments receive one combined message');
+assert.deepEqual(t.sent[0].to.split(',').sort(),['logistics@miyama-unitec.co.jp','second@miyama-unitec.co.jp','third@miyama-unitec.co.jp']);
+assert.match(t.sent[0].body,/【Second】/);assert.match(t.sent[0].body,/【Third】/);
+t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'combined notification is not duplicated');
+for(const patch of [{approvalStatus:'sender_approved'},{switchStatus:'canceled'},{canceledAt:at},{receiverConfirmedBy:''},{additionalInstructionsRequestedAt:undefined},{additionalDepartmentInstructions:[]},{workflowVersion:'department_route_v1'}]){
+  t=additionalSetup(patch);t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0,'no notification before response, for old routes or canceled records');
+}
+t=additionalSetup({approvalStatus:'approved',switchStatus:'completed'});t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'fast supervisor approval does not discard next-process notice');
+t=additionalSetup();t.ctx.collectApprovalRequests();t.env.records[0].switchStatus='canceled';t.ctx.processApprovalJobs();assert.equal(t.sent.length,0,'recheck before sending');
+t=additionalSetup();t.ctx.collectApprovalRequests();t.env.records=[];t.ctx.processApprovalJobs();assert.equal(t.sent.length,0,'deleted record skipped');
+t=additionalSetup();t.env.departments[2].distributionEmail='';t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0);
+t=additionalSetup();t.env.departments[2].distributionEmail='logistics@miyama-unitec.co.jp,second@miyama-unitec.co.jp';t.env.quota=1;t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0,'whole-group quota');
+t=additionalSetup();t.env.sendError=true;t.ctx.pollApprovalNotifications();t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'uncertain delivery is not resent');
+console.log('PASS next-process instructions: response-stamp event only, no registration mail to added departments, all-recipient delivery, master routing, dedup, completion/cancel/delete/quota/uncertain guards and legacy isolation.');

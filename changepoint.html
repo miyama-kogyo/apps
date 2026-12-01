@@ -1426,6 +1426,7 @@
               <label>対応者に確認してもらう項目（対象の選択）</label>
               <div class="hint" style="margin-bottom:8px;">対象項目の選択であり、確認完了の記録ではありません。</div>
               <div id="planChecklistPreview" class="checklist-panel"><div class="checklist-empty">変化点分類を選択してください</div></div>
+              <div id="planFirstInstructions" style="margin-top:12px"></div>
               <div class="approval-add" style="margin-top:10px;">
                 <input type="text" id="planCustomCheckText" aria-label="追加の確認項目" placeholder="対応者に確認してほしい項目">
                 <button type="button" id="btnAddPlanCustomCheck">追加</button>
@@ -1433,7 +1434,7 @@
               <div id="planCustomCheckList"></div>
             </div>
             <section id="planRouteSection" class="form-group">
-              <label>確認・承認の回覧順（発信部署を含め最大5部署）</label>
+              <label>追加部署へのメール展開（対応スタンプ後に一括配信・最大5部署）</label>
               <div id="planRouteSummary" class="route-summary"></div>
               <div id="planRouteRows"></div>
               <button type="button" id="addRouteDepartment" class="btn btn-secondary">＋ 変化点発生部署を追加</button>
@@ -1476,7 +1477,7 @@
           <section class="registration-section" aria-labelledby="registrationNotification">
             <h3 id="registrationNotification">5. 登録情報の通知先・資料</h3>
             <div class="form-group">
-              <label id="distributionLabel">登録情報を知らせる先（複数可）</label>
+              <label id="distributionLabel">情報の展開先（複数可）</label>
               <div id="planDistributionDepartments" class="distribution-options" role="group" aria-labelledby="distributionLabel"></div>
             </div>
             <div class="form-group">
@@ -1815,7 +1816,8 @@
       sync();
     })();
   </script>
-  <script src="change-delivery-core.js?v=20261201-logistics"></script>
+  <script src="change-delivery-core.js?v=20261201-mail-instructions"></script>
+  <script src="change-label-export.js?v=20261201-pdf"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -1860,6 +1862,7 @@
     let legacyChecklistDocs = [];
     let standardChecklistMaster = null;
     let plannedCustomChecklist = [];
+    let plannedFirstInstructions = {presets:[],sampleCount:''};
     let plannedExcludedChecklist = new Map();
     const CHANGE_CATEGORIES = ['人', '設備', '材料', '方法', '金型'];
     const BASE_CHANGE_CATEGORIES = [...CHANGE_CATEGORIES];
@@ -2486,7 +2489,7 @@
       }));
     }
 
-    function buildRecordChecklist(category){
+    function buildRecordChecklist(category,validate=true){
       if (document.getElementById('planType')?.value === 'sudden') return [];
       const masterItems = masterChecklistFor(category).filter(item => item.required || !plannedExcludedChecklist.has(item.masterId));
       const customItems = plannedCustomChecklist.map((name, index) => ({
@@ -2500,7 +2503,13 @@
         senderResult: '',
         receiverResult: ''
       }));
-      return [...masterItems, ...customItems];
+      const items=[...masterItems,...customItems],labels=new Set(items.map(x=>x.label.trim()));
+      for(const [index,label] of routeCheckLabels(plannedFirstInstructions,validate).entries()){
+        if(labels.has(label))continue;
+        items.push({key:`first_instruction_${index}`,category,label,criteria:'',source:'custom',owner:'receiver',senderChecked:false,receiverChecked:false,senderResult:'',receiverResult:''});
+        labels.add(label);
+      }
+      return items;
     }
 
     function hasDepartmentRoute(item){ return item?.workflowVersion === 'department_route_v1'; }
@@ -2561,6 +2570,7 @@
       const box = document.getElementById('planChecklistPreview');
       if (!box) return;
       const unplanned = document.getElementById('planType')?.value === 'sudden';
+      renderPlanFirstInstructions();
       document.getElementById('planUnplannedCheck').hidden = !unplanned;
       document.getElementById('planCategory').required = !unplanned;
       document.getElementById('planCategory').previousElementSibling.innerHTML = unplanned ? '変化点分類（後日選択可）' : '変化点分類<span class="required">*</span>';
@@ -3056,7 +3066,9 @@
         if (!planneddepartment)return showPlanRegistrationError('発信部署を選択してください','planDepartment');
         if (!department)return showPlanRegistrationError('発生部署を選択してください','planDepartmentOccur');
         if (!occurrenceDate && !(type === 'planned' && document.getElementById('planDateUndecided').checked))return showPlanRegistrationError(type==='planned'?'切替予定日を入力するか、日程未定を選択してください':'実際の切替日を入力してください','planDate');
-        if (type === 'planned' && !buildRecordChecklist(category).length)return showPlanRegistrationError('少なくとも1件の確認項目を対象として選択してください','planCustomCheckText');
+        try{
+          if (type === 'planned' && !buildRecordChecklist(category).length)return showPlanRegistrationError('少なくとも1件の確認項目を対象として選択してください','planCustomCheckText');
+        }catch(error){return showPlanRegistrationError(error.message,'planFirstSampleCount');}
         showConfirmDialog();
       });
 
@@ -3072,19 +3084,31 @@
     }
     let plannedRoute = [];
     const ROUTE_CHECK_PRESETS = ['明示添付','エフ添付','品質へ連絡','サンプル提出'];
-    function routeCheckLabels(step){
+    function routeCheckLabels(step,validate=true){
       const selected=ROUTE_CHECK_PRESETS.filter(label=>(step.presets || []).includes(label));
       const labels=selected.map(label=>{
         if(label!=='サンプル提出')return label;
         const count=Number(step.sampleCount);
-        if(!Number.isSafeInteger(count) || count<1)throw Error('サンプル提出数は1個以上の整数を入力してください。');
+        if(!Number.isSafeInteger(count) || count<1){
+          if(!validate)return 'サンプル提出（個数未入力）';
+          throw Error('サンプル提出数は1個以上の整数を入力してください。');
+        }
         return `サンプル${count}個提出`;
       });
       return [...new Set([...labels,...String(step.checks || '').split(/\r?\n/).map(x=>x.trim()).filter(Boolean)])];
     }
     function renderRouteCheckInputs(step,index){
       const selected=step.presets || [],sample=selected.includes('サンプル提出');
-      return `<div class="route-presets">${ROUTE_CHECK_PRESETS.map((label,n)=>`<label><input type="checkbox" aria-label="${index+3}部署目 ${escapeAttr(label)}" ${selected.includes(label)?'checked':''} onchange="setRoutePreset(${index},${n},this.checked)">${escapeHtml(label)}</label>`).join('')}</div><div class="route-sample-count" ${sample?'':'hidden'}><label for="routeSample${index}">提出数（個）</label><input id="routeSample${index}" type="number" min="1" step="1" inputmode="numeric" ${sample?'required':''} value="${escapeAttr(step.sampleCount || '')}" oninput="setRouteSampleCount(${index},this.value)"></div><label for="routeChecks${index}">自由入力（1行につき1項目）</label><textarea id="routeChecks${index}" rows="3" maxlength="4000" oninput="setRouteChecks(${index},this.value)">${escapeHtml(step.checks || '')}</textarea>`;
+      const sampleId=index===-1?'planFirstSampleCount':`routeSample${index}`;
+      const controls=`<div class="route-presets">${ROUTE_CHECK_PRESETS.map((label,n)=>`<label><input type="checkbox" aria-label="${index===-1?'発生部署':(index+3)+'部署目'} ${escapeAttr(label)}" ${selected.includes(label)?'checked':''} onchange="setRoutePreset(${index},${n},this.checked)">${escapeHtml(label)}</label>`).join('')}</div><div class="route-sample-count" ${sample?'':'hidden'}><label for="${sampleId}">提出数（個）</label><input id="${sampleId}" type="number" min="1" step="1" inputmode="numeric" ${sample?'required':''} value="${escapeAttr(step.sampleCount || '')}" oninput="setRouteSampleCount(${index},this.value)"></div>`;
+      return controls+(index===-1?'':`<label for="routeChecks${index}">自由入力（1行につき1項目）</label><textarea id="routeChecks${index}" rows="3" maxlength="4000" oninput="setRouteChecks(${index},this.value)">${escapeHtml(step.checks || '')}</textarea>`);
+    }
+    function renderPlanFirstInstructions(){
+      const box=document.getElementById('planFirstInstructions');
+      if(!box)return;
+      const error=document.getElementById('planRegistrationError');
+      if(error&&box.contains(error))box.insertAdjacentElement('afterend',error);
+      box.innerHTML=document.getElementById('planType').value==='planned'?'<label>発生部署への指示（複数選択可）</label>'+renderRouteCheckInputs(plannedFirstInstructions,-1):'';
     }
     function routeDepartmentNames(){ return document.getElementById('planType').value==='planned' ? plannedRoute.map(x=>x.department).filter(Boolean) : []; }
     function renderPlanRoute(){
@@ -3092,15 +3116,15 @@
       section.hidden=document.getElementById('planType').value!=='planned';
       const source=document.getElementById('planDepartment').value || '発信部署';
       const first=document.getElementById('planDepartmentOccur').value || '発生部署';
-      document.getElementById('planRouteSummary').textContent=[source,first,...plannedRoute.map(x=>x.department || '部署未選択')].join(' → ');
+      document.getElementById('planRouteSummary').textContent=`対応・承認：${source} → ${first} ／ 追加部署：${first}の対応スタンプ後にメール配信（追加部署のスタンプ不要）`;
       document.getElementById('planRouteRows').innerHTML=plannedRoute.map((step,index)=>`<div class="route-editor-row"><div class="route-editor-heading"><label for="routeDept${index}">${index+3}部署目</label><div class="route-editor-actions"><button type="button" title="前へ移動" aria-label="${index+3}部署目を前へ移動" ${index===0?'disabled':''} onclick="moveRouteDepartment(${index},-1)">↑</button><button type="button" title="後ろへ移動" aria-label="${index+3}部署目を後ろへ移動" ${index===plannedRoute.length-1?'disabled':''} onclick="moveRouteDepartment(${index},1)">↓</button><button type="button" title="部署を削除" aria-label="${index+3}部署目を削除" onclick="removeRouteDepartment(${index})">×</button></div></div><select id="routeDept${index}" aria-label="${index+3}部署目" onchange="setRouteDepartment(${index},this.value)"><option value="">選択してください</option>${masterDepartments.map(name=>`<option value="${escapeAttr(name)}" ${name===step.department?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select>${renderRouteCheckInputs(step,index)}</div>`).join('');
       document.getElementById('addRouteDepartment').disabled=plannedRoute.length>=3;
       renderPlanLogisticsPreview();
     }
     window.setRouteDepartment=(index,value)=>{plannedRoute[index].department=value;renderPlanRoute();renderDistributionDepartments();};
     window.setRouteChecks=(index,value)=>{plannedRoute[index].checks=value;renderPlanLogisticsPreview();};
-    window.setRoutePreset=(index,n,checked)=>{const step=plannedRoute[index],label=ROUTE_CHECK_PRESETS[n];if(!step || !label)return;step.presets=[...new Set([...(step.presets || []).filter(x=>x!==label),...(checked?[label]:[])])];renderPlanRoute();};
-    window.setRouteSampleCount=(index,value)=>{plannedRoute[index].sampleCount=value;renderPlanLogisticsPreview();};
+    window.setRoutePreset=(index,n,checked)=>{const step=index===-1?plannedFirstInstructions:plannedRoute[index],label=ROUTE_CHECK_PRESETS[n];if(!step || !label)return;step.presets=[...new Set([...(step.presets || []).filter(x=>x!==label),...(checked?[label]:[])])];if(index===-1){renderPlanFirstInstructions();renderPlanLogisticsPreview();}else renderPlanRoute();};
+    window.setRouteSampleCount=(index,value)=>{const step=index===-1?plannedFirstInstructions:plannedRoute[index];if(!step)return;step.sampleCount=value;renderPlanLogisticsPreview();};
     window.moveRouteDepartment=(index,offset)=>{const next=index+offset;if(next<0 || next>=plannedRoute.length)return;[plannedRoute[index],plannedRoute[next]]=[plannedRoute[next],plannedRoute[index]];renderPlanRoute();};
     window.removeRouteDepartment=index=>{plannedRoute.splice(index,1);renderPlanRoute();renderDistributionDepartments();};
     document.getElementById('addRouteDepartment').addEventListener('click',()=>{if(plannedRoute.length>=3)return;plannedRoute.push({department:'',checks:''});renderPlanRoute();});
@@ -3120,32 +3144,42 @@
       if(names.some(name=>!masterDepartments.includes(name)))throw new Error('回覧先を部署マスターから選択してください。');
       return fields;
     }
+    function buildAdditionalDepartmentInstructions(source,first){
+      if(document.getElementById('planType').value!=='planned'||!plannedRoute.length)return {};
+      const names=plannedRoute.map(step=>step.department);
+      if(names.length>3||names.some(name=>!masterDepartments.includes(name))||new Set([source,first,...names]).size!==names.length+2)throw Error('追加部署は発信・発生部署と重複しない部署を3部署まで選択してください。');
+      return {additionalDepartmentInstructions:plannedRoute.map((step,index)=>{
+        const instructions=routeCheckLabels(step);
+        if(instructions.length>30)throw Error(`${index+3}部署目の指示は30件以内にしてください。`);
+        return {department:step.department,instructions};
+      })};
+    }
     function selectedDistributionDepartments(){
       return [...new Set([
         document.getElementById('planDepartment').value,
         document.getElementById('planDepartmentOccur').value,
-        ...routeDepartmentNames(),
-        ...additionalDistributionDepartments
+        ...[...additionalDistributionDepartments].filter(name=>!routeDepartmentNames().includes(name))
       ].filter(Boolean))];
     }
     function renderDistributionDepartments(){
-      const required = new Set([document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value,...routeDepartmentNames()].filter(Boolean));
+      const required = new Set([document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value].filter(Boolean));
+      const delayed = new Set(routeDepartmentNames());
       const names = [...new Set([...masterDepartments,...required,...DISTRIBUTION_GROUPS])];
       for (const name of additionalDistributionDepartments) if (!masterDepartments.includes(name) && !required.has(name)) additionalDistributionDepartments.delete(name);
       document.getElementById('planDistributionDepartments').innerHTML = names.map(name => {
         const isDepartment=masterDepartments.includes(name) || required.has(name);
         const isGroup=DISTRIBUTION_GROUPS.includes(name);
         const qualityRequired=name==='品技G' && planQualityEvaluationRequired();
-        const mandatory=required.has(name) || qualityRequired;
-        const departmentSelected=required.has(name) || additionalDistributionDepartments.has(name);
+        const mandatory=required.has(name) || qualityRequired || delayed.has(name);
+        const departmentSelected=required.has(name) || (additionalDistributionDepartments.has(name)&&!delayed.has(name));
         const groupSelected=isGroup && selectedDistributionGroups().includes(name);
         const matches = deptDocs.filter(d => d.name === name);
         const entry=distributionDocs.find(x=>x.id===name);
         let deptAvailable=false,groupAvailable=false;
         try{deptAvailable=matches.length===1 && parseDepartmentEmails(matches[0].distributionEmail).length>0;}catch(_){}
         try{groupAvailable=parseDepartmentEmails(entry?.distributionEmail).length>0;}catch(_){}
-        const missing=(departmentSelected && !deptAvailable) || (groupSelected && !groupAvailable) || (!departmentSelected && !groupSelected && ((isDepartment && !deptAvailable) || (isGroup && !groupAvailable)));
-        return `<label class="distribution-option"><input type="checkbox" ${isDepartment?'data-distribution-department':''} ${isGroup?'data-distribution-group':''} value="${escapeAttr(name)}" ${departmentSelected || groupSelected?'checked':''} ${mandatory?'disabled':''}><span>${escapeHtml(name)}${mandatory?'（自動追加）':''}${qualityRequired?'<small>品質評価の依頼先</small>':''}${missing?'<small>通知先アドレス未設定あり</small>':''}</span></label>`;
+        const missing=((departmentSelected || delayed.has(name)) && !deptAvailable) || (groupSelected && !groupAvailable) || (!departmentSelected && !groupSelected && ((isDepartment && !deptAvailable) || (isGroup && !groupAvailable)));
+        return `<label class="distribution-option"><input type="checkbox" ${isDepartment?'data-distribution-department':''} ${isGroup?'data-distribution-group':''} value="${escapeAttr(name)}" ${departmentSelected || groupSelected || delayed.has(name)?'checked':''} ${mandatory?'disabled':''}><span>${escapeHtml(name)}${delayed.has(name)?'（対応完了後）':mandatory?'（自動追加）':''}${qualityRequired?'<small>品質評価の依頼先</small>':''}${missing?'<small>通知先アドレス未設定あり</small>':''}</span></label>`;
       }).join('');
     }
     ['planDepartment','planDepartmentOccur','planQualityEvaluation'].forEach(id => document.getElementById(id).addEventListener('change',renderDistributionDepartments));
@@ -3161,7 +3195,7 @@
 
     function inheritedPlanLogisticsInstructions(){
       if(document.getElementById('planType').value!=='planned')return [];
-      if(document.getElementById('planDepartmentOccur').value==='物流G')return buildRecordChecklist(document.getElementById('planCategory').value).map(x=>x.label);
+      if(document.getElementById('planDepartmentOccur').value==='物流G')return buildRecordChecklist(document.getElementById('planCategory').value,false).map(x=>x.label);
       const step=plannedRoute.find(x=>x.department==='物流G');
       if(!step)return [];
       const presets=(step.presets || []).map(x=>x==='サンプル提出'?`サンプル${step.sampleCount || '（個数未入力）'}個提出`:x);
@@ -3193,7 +3227,7 @@
       field?.focus();field?.scrollIntoView({block:'center',behavior:'smooth'});
     }
     function showConfirmDialog(){
-      try{buildDepartmentRoute(document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value,buildRecordChecklist(document.getElementById('planCategory').value),[]);}catch(error){showPlanRegistrationError(error.message,'addRouteDepartment');return;}
+      try{buildRecordChecklist(document.getElementById('planCategory').value);buildAdditionalDepartmentInstructions(document.getElementById('planDepartment').value,document.getElementById('planDepartmentOccur').value);}catch(error){showPlanRegistrationError(error.message,'addRouteDepartment');return;}
       const type = document.getElementById('planType').value || '';
       const planneddepartment = document.getElementById('planDepartment').value || '';
       const department = document.getElementById('planDepartmentOccur').value || '';
@@ -3206,7 +3240,7 @@
       document.getElementById('confirmContent').innerHTML = `
         <div class="confirm-item"><div class="confirm-label">計画区分</div><div class="confirm-value">${type === 'planned' ? '計画' : '計画外'}</div></div>
         <div class="confirm-item"><div class="confirm-label">発信部署</div><div class="confirm-value">${escapeHtml(planneddepartment)}</div></div>
-        ${type==='planned' && plannedRoute.length ? `<div class="confirm-item"><div class="confirm-label">回覧順</div><div class="confirm-value">${[planneddepartment,department,...routeDepartmentNames()].map(escapeHtml).join(' → ')}</div></div>` : ''}
+        ${type==='planned' && plannedRoute.length ? `<div class="confirm-item"><div class="confirm-label">対応・承認</div><div class="confirm-value">${[planneddepartment,department].map(escapeHtml).join(' → ')}</div></div><div class="confirm-item"><div class="confirm-label">追加部署（対応完了後）</div><div class="confirm-value">${routeDepartmentNames().map(escapeHtml).join('、')}<br>${escapeHtml(department)}の対応スタンプ後に一括メール配信。追加部署の対応・承認スタンプ不要</div></div>` : ''}
         <div class="confirm-item"><div class="confirm-label">変化点分類</div><div class="confirm-value">${escapeHtml(category)}</div></div>
         <div class="confirm-item"><div class="confirm-label">変化点発生部署</div><div class="confirm-value">${escapeHtml(department)}</div></div>
         <div class="confirm-item"><div class="confirm-label">品質評価</div><div class="confirm-value">${planQualityEvaluationRequired()?'要':'不要'}</div></div>
@@ -3218,7 +3252,7 @@
         <div class="confirm-item"><div class="confirm-label">変化点内容</div><div class="confirm-value">${escapeHtml(content)}</div></div>
         <div class="confirm-item"><div class="confirm-label">実施予定日・実施日</div><div class="confirm-value">${escapeHtml(occurrenceDate || '未確定')}</div></div>
         <div class="confirm-item"><div class="confirm-label">確認</div><div class="confirm-value">${type === 'sudden' ? '品質による品管チェック' : `対象 ${buildRecordChecklist(category).length}件 / 対象外 ${plannedExcludedChecklist.size}件`}</div></div>
-        ${type==='planned'?[{department,labels:buildRecordChecklist(category).map(x=>x.label)},...plannedRoute.map(step=>({department:step.department,labels:routeCheckLabels(step)}))].map(step=>`<div class="confirm-item"><div class="confirm-label">${escapeHtml(step.department)}の確認項目</div><div class="confirm-value"><ul>${step.labels.map(label=>`<li>${escapeHtml(label)}</li>`).join('')}</ul></div></div>`).join(''):''}
+        ${type==='planned'?[{department,labels:buildRecordChecklist(category).map(x=>x.label),heading:'の確認項目'},...plannedRoute.map(step=>({department:step.department,labels:routeCheckLabels(step),heading:'への指示（メール）'}))].map(step=>`<div class="confirm-item"><div class="confirm-label">${escapeHtml(step.department+step.heading)}</div><div class="confirm-value">${step.labels.length?`<ul>${step.labels.map(label=>`<li>${escapeHtml(label)}</li>`).join('')}</ul>`:'追加指示なし'}</div></div>`).join(''):''}
         ${document.getElementById('planDeliveryRequired').value==='yes'?`<div class="confirm-item"><div class="confirm-label">QR読取り時の物流指示</div><div class="confirm-value">${document.getElementById('planLogisticsPreview').innerHTML}</div></div>`:''}
         <div class="confirm-item"><div class="confirm-label">関連資料</div><div class="confirm-value">${escapeHtml(selectedFile?.name || 'なし')}</div></div>
       `;
@@ -3384,8 +3418,9 @@
       if (!planneddepartment || !department){ alert('発信部署と変化点発生部署を選択してください'); return; }
       const distributionDepartments = selectedDistributionDepartments();
       const user = auth.currentUser;
+      let checklistItems;
+      try{checklistItems=buildRecordChecklist(category);}catch(error){showPlanRegistrationError(error.message,'planFirstSampleCount');return;}
       const createdBy = getActorName(true, '登録者の氏名を入力してください');
-      const checklistItems = buildRecordChecklist(category);
       const excludedChecklistItems = Array.from(plannedExcludedChecklist.values()).map(x => ({ masterId:x.masterId, category:x.category, label:x.label, criteria:x.criteria || '', source:x.source || 'master', owner:'both', excludedBy:createdBy, excludedAtLocal:new Date().toISOString() }));
       const issuedDate = ymdLocal(new Date());
       const data = { type, workflowManaged: true, planneddepartment, department, category, lineName, processName, serialNo, content, issuedDate,
@@ -3399,7 +3434,7 @@
         logisticsInstructionSelections:document.getElementById('planDeliveryRequired').value==='yes'?selectedPlanLogisticsInstructions():[],
         logisticsInstruction:document.getElementById('planDeliveryRequired').value==='yes'?document.getElementById('planLogisticsInstruction').value.trim():'' };
       if (type === 'sudden') Object.assign(data,{workflowKind:'unplanned_response_v2',qualityCheckOnly:true,responseDepartment:'品質',approvalStatus:'draft',approvalRequestedAt:serverTimestamp(),postCheckRevision:0,checklistItems:[],excludedChecklistItems:[]});
-      try{Object.assign(data,buildDepartmentRoute(planneddepartment,department,checklistItems,excludedChecklistItems));}catch(error){alert(error.message);return;}
+      try{Object.assign(data,buildAdditionalDepartmentInstructions(planneddepartment,department));}catch(error){alert(error.message);return;}
       registrationSaving = true;
       document.getElementById('btnRegisterPlanned').disabled = true;
       try{
@@ -3414,6 +3449,7 @@
         lastDetailHtmlUrl = null;
         setExportButtonEnabled(true);
         document.getElementById('plannedForm').reset();
+        plannedFirstInstructions={presets:[],sampleCount:''};
         document.querySelectorAll('#planLogisticsSelections input').forEach(input=>{input.disabled=false;input.checked=false;delete input.dataset.explicit;});
         document.getElementById('planDeliverySettings').hidden=true;
         plannedRoute=[];renderPlanRoute();
@@ -4002,7 +4038,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         if(!workflowNeedsSwitchDate(latest) && (actual.actualSwitchDate!==latest.actualSwitchDate || actual.actualSwitchTime!==latest.actualSwitchTime))throw new Error('実際の切替日時が変更されています。開き直してください。');
         if (!(latest.type === 'planned' || latest.workflowManaged === true) || approvalStatusOf(latest) !== 'sender_approved' || boardCompleted(latest) || boardCanceled(latest)) throw new Error('状態が変更されています。画面を開き直してください。');
         if (!allRoleChecksDone(getRecordChecklist(latest),'receiver')) throw new Error('対応者チェックをすべて合格または該当なしにしてください。');
-        transaction.update(ref,{...actual,approvalStatus:'receiver_confirmed',receiverConfirmedBy:who,receiverConfirmedAt:serverTimestamp(),approvalRequestedAt:serverTimestamp(),updatedBy:who,updatedAt:serverTimestamp()});
+        const notifyAdditional=latest.type==='planned'&&!hasDepartmentRoute(latest)&&Array.isArray(latest.additionalDepartmentInstructions)&&latest.additionalDepartmentInstructions.length>0;
+        transaction.update(ref,{...actual,approvalStatus:'receiver_confirmed',receiverConfirmedBy:who,receiverConfirmedAt:serverTimestamp(),approvalRequestedAt:serverTimestamp(),updatedBy:who,updatedAt:serverTimestamp(),...(notifyAdditional?{additionalInstructionsRequestedAt:serverTimestamp()}:{} )});
         return {...latest,_id:id,...actual,approvalStatus:'receiver_confirmed',receiverConfirmedBy:who,receiverConfirmedAt:new Date(),approvalRequestedAt:new Date()};
       });
     }
@@ -4624,7 +4661,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       return '<article class="board-issued-card"><div class="issued-card-preview">'+renderChangeTicket(item,'原本','発信部署')+
         '</div><button type="button" class="board-change" data-change-id="'+escapeAttr(item._id)+'" aria-label="'+escapeAttr((item.lineName||'ライン未設定')+' 整理No. '+(item.serialNo||'-')+' の変化点カードを開く')+'"></button></article>';
     }
-    let boxCardItem=null,boxCardSaving=false;
+    let boxCardItem=null,boxCardSaving=false,boxLabelExportItem=null,boxLabelPdfBusy=false;
     function boxSettingsToken(item){return JSON.stringify([item.deliveryTrackingEnabled, item.deliveryNotificationTargets, item.logisticsInstruction,item.logisticsInstructionSelections,item.boxLabelTitle,item.boxLabelNote]);}
     function openBoxCardSettings(){
       if(!currentDetailItem?._id)return;
@@ -4640,13 +4677,14 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
           <label for="boxLogisticsInstruction">その他の指示（任意）</label><textarea id="boxLogisticsInstruction" maxlength="2000" rows="4" style="width:100%;font-size:16px;padding:8px"></textarea>
           <label for="boxLabelTitle">明示の見出し</label><input id="boxLabelTitle" maxlength="48" style="width:100%;font-size:16px;padding:8px">
           <label for="boxLabelNote">明示の連絡文</label><textarea id="boxLabelNote" maxlength="160" rows="3" style="width:100%;font-size:16px;padding:8px"></textarea>
-          <label for="boxLabelCount">印刷枚数（A4・最大8枚）</label><select id="boxLabelCount"><option value="8">8枚</option><option value="4">4枚</option><option value="2">2枚</option><option value="1">1枚</option></select>
+          <label for="boxLabelCount">出力枚数（A4・最大8枚）</label><select id="boxLabelCount"><option value="8">8枚</option><option value="4">4枚</option><option value="2">2枚</option><option value="1">1枚</option></select>
           </div><p id="boxDeliveryResult"></p><p id="boxCardStatus" role="status"></p>
-          <div class="confirm-modal-buttons" style="flex-wrap:wrap"><button type="button" id="boxCardClose" class="btn btn-secondary">閉じる</button><button type="button" id="boxCardSave" class="btn btn-primary">保存</button><button type="button" id="boxCardPreview" class="btn btn-secondary">明示プレビュー</button><button type="button" id="boxCardPrint" class="btn btn-primary">保存して明示を印刷</button></div></dialog>`);
+          <div class="confirm-modal-buttons" style="flex-wrap:wrap"><button type="button" id="boxCardClose" class="btn btn-secondary">閉じる</button><button type="button" id="boxCardSave" class="btn btn-primary">設定を保存</button><button type="button" id="boxCardPreview" class="btn btn-secondary">明示プレビュー</button><button type="button" id="boxCardPrint" class="btn btn-primary">保存して明示を印刷</button><button type="button" id="boxCardPdf" class="btn btn-primary">保存してPDF出力</button></div></dialog>`);
         dialog=document.getElementById('boxCardDialog');
         document.getElementById('boxCardClose').onclick=()=>{if(!boxCardSaving)dialog.close();};
         document.getElementById('boxCardSave').onclick=()=>saveBoxCardSettings(false);
         document.getElementById('boxCardPrint').onclick=()=>saveBoxCardSettings(true);
+        document.getElementById('boxCardPdf').onclick=()=>saveBoxCardSettings('pdf');
         document.getElementById('boxCardPreview').onclick=previewBoxCard;
         document.getElementById('boxDeliveryRequired').onchange=syncBoxDeliveryMode;
         dialog.addEventListener('cancel',e=>{if(boxCardSaving)e.preventDefault();});
@@ -4669,6 +4707,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const enabled=document.getElementById('boxDeliveryRequired').value==='yes';
       document.getElementById('boxDeliverySettings').hidden=!enabled;
       document.getElementById('boxCardPrint').hidden=!enabled;
+      document.getElementById('boxCardPdf').hidden=!enabled;
       document.getElementById('boxCardPreview').hidden=!enabled;
     }
     async function previewBoxCard(){
@@ -4680,22 +4719,27 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     function openBoxLabelPreviewWindow(saved){
       let dialog=document.getElementById('boxLabelPreviewDialog');
       if(!dialog){
-        document.body.insertAdjacentHTML('beforeend',`<dialog id="boxLabelPreviewDialog" style="width:min(860px,calc(100% - 16px));height:94dvh;max-height:94dvh;margin:auto;padding:12px;border:0;border-radius:8px;"><div style="display:flex;align-items:center;gap:12px;margin-bottom:8px"><strong id="boxLabelPreviewTitle" style="flex:1">明示プレビュー</strong><button type="button" id="boxLabelPrintAgain" class="btn btn-primary" hidden>印刷</button><button type="button" id="boxLabelPreviewClose" class="btn btn-secondary">閉じる</button></div><iframe id="boxLabelPreviewFrame" title="QR付き初期流動明示" style="width:100%;height:calc(100% - 60px);border:1px solid #ddd;background:white"></iframe></dialog>`);
+        document.body.insertAdjacentHTML('beforeend',`<dialog id="boxLabelPreviewDialog" style="width:min(860px,calc(100% - 16px));height:94dvh;max-height:94dvh;margin:auto;padding:12px;border:0;border-radius:8px;"><div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px"><strong id="boxLabelPreviewTitle" style="flex:1;min-width:160px">明示プレビュー</strong><button type="button" id="boxLabelPrintAgain" class="btn btn-primary" hidden>印刷</button><button type="button" id="boxLabelPdfAgain" class="btn btn-primary" hidden>PDF保存</button><button type="button" id="boxLabelPreviewClose" class="btn btn-secondary">閉じる</button></div><p id="boxLabelExportStatus" role="status" style="font-size:13px;overflow-wrap:anywhere"></p><iframe id="boxLabelPreviewFrame" title="QR付き初期流動明示" style="width:100%;height:calc(100% - 140px);border:1px solid #ddd;background:white"></iframe></dialog>`);
         dialog=document.getElementById('boxLabelPreviewDialog');
         document.getElementById('boxLabelPreviewClose').onclick=()=>dialog.close();
         document.getElementById('boxLabelPrintAgain').onclick=()=>document.getElementById('boxLabelPreviewFrame').contentWindow.print();
+        document.getElementById('boxLabelPdfAgain').onclick=()=>downloadPreparedBoxLabel().catch(()=>{});
+        dialog.addEventListener('cancel',e=>{if(boxLabelPdfBusy)e.preventDefault();});
       }
       document.getElementById('boxLabelPreviewTitle').textContent=saved?'QR付き初期流動明示':'明示プレビュー（未保存）';
       document.getElementById('boxLabelPrintAgain').hidden=true;
+      document.getElementById('boxLabelPdfAgain').hidden=true;
+      document.getElementById('boxLabelExportStatus').textContent='';
+      boxLabelExportItem=null;
       dialog.showModal();return document.getElementById('boxLabelPreviewFrame').contentWindow;
     }
-    async function renderBoxLabelWindow(w,item,count,print){
+    async function renderBoxLabelWindow(w,item,count,print,saved=print){
       w.document.title='明示を準備中';w.document.body.textContent='準備中';
       const qr=await createQrDataUrl('MIYAMA-CP:1:'+item._id);
       const html=ChangeDelivery.labelHtml(item,qr,count);
       if(w.closed)return;
       w.document.open();w.document.write(html);w.document.close();
-      if(!print)w.document.title='未保存の明示プレビュー';
+      if(!saved)w.document.title='未保存の明示プレビュー';
       await Promise.all(Array.from(w.document.images,img=>img.decode()));await w.document.fonts.ready;
       for(const title of w.document.querySelectorAll('.label-title')){
         let size=32;while(title.scrollHeight>title.clientHeight+1&&size>16){size--;title.style.fontSize=size+'px';}
@@ -4706,22 +4750,44 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         while(note.scrollHeight>note.clientHeight+1&&size>12){size--;note.style.fontSize=size+'px';}
         if(note.scrollHeight>note.clientHeight+1||card.scrollHeight>card.clientHeight+1)throw Error('明示の文字が枠に収まりません。見出し・連絡文を短くしてください。');
       }
-      if(print){document.getElementById('boxLabelPrintAgain').hidden=false;w.focus();w.print();}
+      if(saved){
+        boxLabelExportItem=item;
+        document.getElementById('boxLabelPrintAgain').hidden=false;
+        document.getElementById('boxLabelPdfAgain').hidden=false;
+      }
+      if(print){w.focus();w.print();}
     }
-    async function saveBoxCardSettings(print){
+    async function downloadPreparedBoxLabel(){
+      if(boxLabelPdfBusy||!boxLabelExportItem)return;
+      boxLabelPdfBusy=true;
+      const status=document.getElementById('boxLabelExportStatus');
+      const buttons=['boxLabelPdfAgain','boxLabelPrintAgain','boxLabelPreviewClose'];
+      buttons.forEach(id=>document.getElementById(id).disabled=true);
+      status.textContent='PDFを作成しています…';
+      try{
+        const exporter=window.ChangeLabelExport;
+        if(!exporter)throw Error('PDF保存機能を読み込めません。ページを再読み込みしてください。');
+        const blob=await exporter.createPdf(document.getElementById('boxLabelPreviewFrame').contentDocument);
+        exporter.download(blob,exporter.fileName(boxLabelExportItem));
+        status.textContent='PDFを出力しました。端末のダウンロード先をご確認ください。';
+      }catch(error){status.textContent='PDF保存できませんでした：'+error.message;throw error;}
+      finally{boxLabelPdfBusy=false;buttons.forEach(id=>document.getElementById(id).disabled=false);}
+    }
+    async function saveBoxCardSettings(output){
       if(boxCardSaving||!boxCardItem)return;
+      const print=output===true,exportLabel=print||output==='pdf';
       const expected=boxCardItem,who=getActorName(false);if(!who)return;
       const enabled=document.getElementById('boxDeliveryRequired').value==='yes';
-      if(print&&!enabled)return;
+      if(exportLabel&&!enabled)return;
       const fields={deliveryTrackingEnabled:enabled,deliveryNotificationTargets:Array.from(document.querySelectorAll('#boxDeliveryTargets input:checked'),x=>x.value),logisticsInstructionSelections:Array.from(document.querySelectorAll('#boxLogisticsSelections input:checked'),x=>x.value),logisticsInstruction:document.getElementById('boxLogisticsInstruction').value.trim(),boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim(),deliverySettingsUpdatedBy:who,deliverySettingsUpdatedAt:serverTimestamp()};
       const printCount=Number(document.getElementById('boxLabelCount').value);
-      if(print&&(!fields.boxLabelTitle||fields.boxLabelTitle.length>48||fields.boxLabelNote.length>160)){document.getElementById('boxCardStatus').textContent='明示の見出しは1～48文字、連絡文は160文字以内にしてください。';return;}
-      const w=print?openBoxLabelPreviewWindow(true):null;
+      if(exportLabel&&(!fields.boxLabelTitle||fields.boxLabelTitle.length>48||fields.boxLabelNote.length>160)){document.getElementById('boxCardStatus').textContent='明示の見出しは1～48文字、連絡文は160文字以内にしてください。';return;}
+      const w=exportLabel?openBoxLabelPreviewWindow(true):null;
       if(w){w.document.title='箱添付カードを準備中';w.document.body.textContent='準備中';}
       boxCardSaving=true;
-      ['boxCardSave','boxCardPrint','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=true);
+      ['boxCardSave','boxCardPrint','boxCardPdf','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=true);
+      let saved;
       try{
-        let saved;
         await runTransaction(db,async tx=>{
           const target=doc(db,'changepoints',expected._id),snap=await tx.get(target);
           if(!snap.exists())throw Error('この変化点は削除されています。');
@@ -4733,9 +4799,10 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         boxCardItem=saved;
         if(currentDetailItem?._id===saved._id)currentDetailItem={...currentDetailItem,...fields};
         document.getElementById('boxCardStatus').textContent='保存しました。';
-        if(w)await renderBoxLabelWindow(w,saved,printCount,true);
-      }catch(error){if(w)document.getElementById('boxLabelPreviewDialog').close();document.getElementById('boxCardStatus').textContent='保存・印刷できませんでした：'+error.message;}
-      finally{boxCardSaving=false;['boxCardSave','boxCardPrint','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=false);}
+        if(w)await renderBoxLabelWindow(w,saved,printCount,print,true);
+        if(output==='pdf')await downloadPreparedBoxLabel();
+      }catch(error){if(w&&!boxLabelExportItem)document.getElementById('boxLabelPreviewDialog').close();document.getElementById('boxCardStatus').textContent=(saved?'設定は保存しましたが、明示を出力できませんでした：':'保存できませんでした：')+error.message;}
+      finally{boxCardSaving=false;['boxCardSave','boxCardPrint','boxCardPdf','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=false);}
     }
     window.printChangeCard = async function(item = currentDetailItem){
       if (!item || (!['planned','sudden'].includes(item.type) && item.workflowManaged !== true)) return false;
@@ -4982,6 +5049,9 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         if(item.qualityEvaluationRequired)body+=`<p>品質評価：${escapeHtml(QUALITY_VERDICTS[item.qualityEvaluationVerdict] || '未判定')}${item.qualityEvaluationVerdict==='conditional' && item.qualityEvaluationCondition?' / '+escapeHtml(item.qualityEvaluationCondition):''}</p>`;
       }
       if (isCP && item.type === 'sudden' && !directChecks) body += '<section class="detail-section"><h3 class="detail-section-title">関連する異常内容</h3><div id="relatedAnomalyHost" aria-live="polite"></div></section>';
+      if(isCP&&!directChecks&&Array.isArray(item.additionalDepartmentInstructions)&&item.additionalDepartmentInstructions.length){
+        body+='<section class="detail-section"><strong>追加部署への指示（対応スタンプ後にメール展開・追加部署のスタンプ不要）</strong>'+item.additionalDepartmentInstructions.map(step=>`<div><b>${escapeHtml(step.department)}</b><ul>${(Array.isArray(step.instructions)?step.instructions:[]).map(label=>`<li>${escapeHtml(label)}</li>`).join('')||'<li>追加指示なし</li>'}</ul></div>`).join('')+'</section>';
+      }
       if (isCP && !directChecks) body += '<section id="evidenceHost" aria-label="評価エビデンス"></section>';
       if (isCP && !directChecks) body += '<section id="qualityEvaluationHost" aria-label="品質評価"></section>';
       document.getElementById('detailBody').innerHTML = body;

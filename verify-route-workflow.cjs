@@ -57,6 +57,14 @@ ctx.runTransaction=async(_,fn)=>fn({get:async()=>({exists:()=>true,data:()=>stru
  const old={...original};delete old.workflowVersion;delete old.workflowDepartments;delete old.workflowSteps;delete old.workflowIndex;
  stored={...old,approvalStatus:'receiver_confirmed',receiverConfirmedBy:'Old Worker'};
  await ctx.savePlannedApproval(stored,'receiver','Old Boss',{});assert.equal(stored.approvalStatus,'approved');assert.equal(stored.receiverApprovedBy,'Old Boss');
+ stored={...old,approvalStatus:'sender_approved',checklistVersion:'snapshot_v1',checklistItems:[{...checks[0],receiverResult:'ok',receiverChecked:true}],additionalDepartmentInstructions:[{department:'物流',instructions:['明示添付']}]};
+ await ctx.saveReceiverStamp('test','First Worker',{actualSwitchDate:'2026-12-01',actualSwitchTime:'08:00'},stored);
+ assert(stored.additionalInstructionsRequestedAt,'new notification event is atomic with first response stamp');
+ assert.equal(stored.workflowVersion,undefined);assert.equal(stored.approvalStatus,'receiver_confirmed');
+ const notificationTime=stored.additionalInstructionsRequestedAt;
+ await assert.rejects(()=>ctx.saveReceiverStamp('test','Duplicate',{actualSwitchDate:'2026-12-01',actualSwitchTime:'08:00'},stored));
+ await ctx.savePlannedApproval(stored,'receiver','First Boss',{});
+ assert.equal(stored.approvalStatus,'approved');assert.equal(stored.switchStatus,'completed');assert.equal(stored.additionalInstructionsRequestedAt,notificationTime);
  new vm.Script(html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/import\s*\{[\s\S]*?\}\s*from\s*'[^']+';/g,''));
  console.log('PASS 5 departments end-to-end (mock DB), per-department checks/stamps/comments, fixed actual switch time, final-only completion, stale/duplicate guards, limit/duplicate/empty validation, legacy compatibility, syntax.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
