@@ -1,6 +1,7 @@
 (function(root){
   'use strict';
   const targets=['工程変更','品質','物流G'];
+  const logisticsPresets=['明示添付','エフ添付','品質へ連絡'];
   function qrId(text){
     const match=/^MIYAMA-CP:1:([A-Za-z0-9_-]{1,128})$/.exec(String(text).trim());
     return match?match[1]:'';
@@ -17,7 +18,8 @@
       const index=(item.workflowDepartments||[]).indexOf('物流G');
       if(index>=0)checks=(index===item.workflowIndex?item:item.workflowSteps?.['step_'+index])?.checklistItems||[];
     }else if(item.department==='物流G')checks=item.checklistItems||[];
-    return [...new Set(checks.map(x=>String(x.label||'').trim()).filter(Boolean))];
+    const selected=(Array.isArray(item.logisticsInstructionSelections)?item.logisticsInstructionSelections:[]).filter(x=>logisticsPresets.includes(x));
+    return [...new Set([...checks.map(x=>String(x.label||'').trim()).filter(Boolean),...selected])];
   }
   function canceled(item){return item.switchStatus==='canceled'||item.switchState==='canceled'||Boolean(item.canceledAt);}
   function firstDeliveryPatch(item,event,stamp){
@@ -49,7 +51,7 @@
       @media screen{body{padding:8mm;background:#eee}.box-label{background:white}}
     </style></head><body><main class="label-sheet">${Array(count).fill(card).join('')}</main></body></html>`;
   }
-  const api={targets,qrId,selectedTargets,instructions,canceled,firstDeliveryPatch,defaultLabelNote,labelHtml};
+  const api={targets,logisticsPresets,qrId,selectedTargets,instructions,canceled,firstDeliveryPatch,defaultLabelNote,labelHtml};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.ChangeDelivery=api;
 })(typeof globalThis==='object'?globalThis:this);

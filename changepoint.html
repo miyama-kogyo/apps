@@ -1429,7 +1429,13 @@
             <small>発信部署の通知先にも配信</small>
           </div>
           <div class="form-group">
-            <label for="planLogisticsInstruction">物流Gへの指示（任意）</label>
+            <label>物流Gへの指示（複数可）</label>
+            <div id="planLogisticsSelections" class="distribution-options">
+              <label class="distribution-option"><input type="checkbox" value="明示添付"><span>明示添付</span></label>
+              <label class="distribution-option"><input type="checkbox" value="エフ添付"><span>エフ添付</span></label>
+              <label class="distribution-option"><input type="checkbox" value="品質へ連絡"><span>品質へ連絡</span></label>
+            </div>
+            <label for="planLogisticsInstruction">その他の指示（任意）</label>
             <textarea id="planLogisticsInstruction" maxlength="2000" rows="3"></textarea>
           </div>
           </div>
@@ -1798,7 +1804,7 @@
       sync();
     })();
   </script>
-  <script src="change-delivery-core.js?v=20261201-label2"></script>
+  <script src="change-delivery-core.js?v=20261201-logistics"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -3323,6 +3329,7 @@
         checklistVersion:'snapshot_v1',qualityEvaluationRequired:planQualityEvaluationRequired(),
         deliveryTrackingEnabled:document.getElementById('planDeliveryRequired').value==='yes',
         deliveryNotificationTargets:Array.from(document.querySelectorAll('#planDeliveryTargets input:checked'),x=>x.value),
+        logisticsInstructionSelections:document.getElementById('planDeliveryRequired').value==='yes'?Array.from(document.querySelectorAll('#planLogisticsSelections input:checked'),x=>x.value):[],
         logisticsInstruction:document.getElementById('planDeliveryRequired').value==='yes'?document.getElementById('planLogisticsInstruction').value.trim():'' };
       if (type === 'sudden') Object.assign(data,{workflowKind:'unplanned_response_v2',qualityCheckOnly:true,responseDepartment:'品質',approvalStatus:'draft',approvalRequestedAt:serverTimestamp(),postCheckRevision:0,checklistItems:[],excludedChecklistItems:[]});
       try{Object.assign(data,buildDepartmentRoute(planneddepartment,department,checklistItems,excludedChecklistItems));}catch(error){alert(error.message);return;}
@@ -4550,7 +4557,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         '</div><button type="button" class="board-change" data-change-id="'+escapeAttr(item._id)+'" aria-label="'+escapeAttr((item.lineName||'ライン未設定')+' 整理No. '+(item.serialNo||'-')+' の変化点カードを開く')+'"></button></article>';
     }
     let boxCardItem=null,boxCardSaving=false;
-    function boxSettingsToken(item){return JSON.stringify([item.deliveryTrackingEnabled, item.deliveryNotificationTargets, item.logisticsInstruction,item.boxLabelTitle,item.boxLabelNote]);}
+    function boxSettingsToken(item){return JSON.stringify([item.deliveryTrackingEnabled, item.deliveryNotificationTargets, item.logisticsInstruction,item.logisticsInstructionSelections,item.boxLabelTitle,item.boxLabelNote]);}
     function openBoxCardSettings(){
       if(!currentDetailItem?._id)return;
       boxCardItem=currentDetailItem;
@@ -4561,7 +4568,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
           <label for="boxDeliveryRequired">切替管理</label><select id="boxDeliveryRequired"><option value="no">不要</option><option value="yes">要</option></select>
           <div id="boxDeliverySettings"><label>切替便の通知先（複数可）</label><div id="boxDeliveryTargets" class="distribution-options"></div><small>発信部署の通知先にも配信</small>
           <h3 style="font-size:16px;margin-top:16px">物流Gの確認項目</h3><ul id="boxLogisticsChecks"></ul>
-          <label for="boxLogisticsInstruction">物流Gへの指示（任意）</label><textarea id="boxLogisticsInstruction" maxlength="2000" rows="4" style="width:100%;font-size:16px;padding:8px"></textarea>
+          <label>物流Gへの指示（複数可）</label><div id="boxLogisticsSelections" class="distribution-options"></div>
+          <label for="boxLogisticsInstruction">その他の指示（任意）</label><textarea id="boxLogisticsInstruction" maxlength="2000" rows="4" style="width:100%;font-size:16px;padding:8px"></textarea>
           <label for="boxLabelTitle">明示の見出し</label><input id="boxLabelTitle" maxlength="48" style="width:100%;font-size:16px;padding:8px">
           <label for="boxLabelNote">明示の連絡文</label><textarea id="boxLabelNote" maxlength="160" rows="3" style="width:100%;font-size:16px;padding:8px"></textarea>
           <label for="boxLabelCount">印刷枚数（A4・最大8枚）</label><select id="boxLabelCount"><option value="8">8枚</option><option value="4">4枚</option><option value="2">2枚</option><option value="1">1枚</option></select>
@@ -4578,7 +4586,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const item=boxCardItem,selected=ChangeDelivery.selectedTargets(item);
       document.getElementById('boxCardIdentity').textContent=`${item.lineName||'-'} / 整理No. ${item.serialNo||'-'}`;
       document.getElementById('boxDeliveryTargets').innerHTML=ChangeDelivery.targets.map(name=>`<label class="distribution-option"><input type="checkbox" value="${name}" ${selected.includes(name)?'checked':''}><span>${name}</span></label>`).join('');
-      document.getElementById('boxLogisticsChecks').innerHTML=ChangeDelivery.instructions(item).map(x=>`<li>${escapeHtml(x)}</li>`).join('')||'<li>確認項目なし</li>';
+      document.getElementById('boxLogisticsChecks').innerHTML=ChangeDelivery.instructions({...item,logisticsInstructionSelections:[]}).map(x=>`<li>${escapeHtml(x)}</li>`).join('')||'<li>確認項目なし</li>';
+      document.getElementById('boxLogisticsSelections').innerHTML=ChangeDelivery.logisticsPresets.map(name=>`<label class="distribution-option"><input type="checkbox" value="${name}" ${item.logisticsInstructionSelections?.includes(name)?'checked':''}><span>${name}</span></label>`).join('');
       document.getElementById('boxLogisticsInstruction').value=item.logisticsInstruction||'';
       document.getElementById('boxLabelTitle').value=item.boxLabelTitle||item.content||'';
       document.getElementById('boxLabelNote').value=item.boxLabelNote??ChangeDelivery.defaultLabelNote;
@@ -4636,7 +4645,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const expected=boxCardItem,who=getActorName();if(!who)return;
       const enabled=document.getElementById('boxDeliveryRequired').value==='yes';
       if(print&&!enabled)return;
-      const fields={deliveryTrackingEnabled:enabled,deliveryNotificationTargets:Array.from(document.querySelectorAll('#boxDeliveryTargets input:checked'),x=>x.value),logisticsInstruction:document.getElementById('boxLogisticsInstruction').value.trim(),boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim(),deliverySettingsUpdatedBy:who,deliverySettingsUpdatedAt:serverTimestamp()};
+      const fields={deliveryTrackingEnabled:enabled,deliveryNotificationTargets:Array.from(document.querySelectorAll('#boxDeliveryTargets input:checked'),x=>x.value),logisticsInstructionSelections:Array.from(document.querySelectorAll('#boxLogisticsSelections input:checked'),x=>x.value),logisticsInstruction:document.getElementById('boxLogisticsInstruction').value.trim(),boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim(),deliverySettingsUpdatedBy:who,deliverySettingsUpdatedAt:serverTimestamp()};
       const printCount=Number(document.getElementById('boxLabelCount').value);
       if(print&&(!fields.boxLabelTitle||fields.boxLabelTitle.length>48||fields.boxLabelNote.length>160)){document.getElementById('boxCardStatus').textContent='明示の見出しは1～48文字、連絡文は160文字以内にしてください。';return;}
       const w=print?openBoxLabelPreviewWindow(true):null;
