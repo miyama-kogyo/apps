@@ -554,7 +554,7 @@ function productionDateMessageLines(item) {
 function additionalInstructionEntries(item) {
   const entries=item.additionalDepartmentInstructions;
   if(entries===undefined)return [];
-  if(!Array.isArray(entries)||entries.length>3||entries.some(x=>!x||typeof x.department!=='string'||!x.department.trim()||!Array.isArray(x.instructions)||x.instructions.length>30||x.instructions.some(line=>typeof line!=='string')))throw Error('追加部署への指示の形式が不正です。');
+  if(!Array.isArray(entries)||entries.some(x=>!x||typeof x.department!=='string'||!x.department.trim()||!Array.isArray(x.instructions)||x.instructions.length>30||x.instructions.some(line=>typeof line!=='string')))throw Error('追加部署への指示の形式が不正です。');
   return entries;
 }
 

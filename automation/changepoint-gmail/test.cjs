@@ -495,6 +495,11 @@ t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'all three added 
 assert.deepEqual(t.sent[0].to.split(',').sort(),['logistics@miyama-unitec.co.jp','second@miyama-unitec.co.jp','third@miyama-unitec.co.jp']);
 assert.match(t.sent[0].body,/【Second】/);assert.match(t.sent[0].body,/【Third】/);
 t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'combined notification is not duplicated');
+t=additionalSetup();
+t.env.records[0].additionalDepartmentInstructions.push(...['Sender','Receiver','物流G','Sender'].map(department=>({department,instructions:['明示添付']})));
+t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'more than three entries and repeated original departments are accepted');
+assert.deepEqual(t.sent[0].to.split(',').sort(),['first@miyama-unitec.co.jp','logistics@miyama-unitec.co.jp','source@miyama-unitec.co.jp']);
+t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'repeated departments do not duplicate delivery');
 for(const patch of [{approvalStatus:'sender_approved'},{switchStatus:'canceled'},{canceledAt:at},{receiverConfirmedBy:''},{additionalInstructionsRequestedAt:undefined},{additionalDepartmentInstructions:[]},{workflowVersion:'department_route_v1'}]){
   t=additionalSetup(patch);t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0,'no notification before response, for old routes or canceled records');
 }

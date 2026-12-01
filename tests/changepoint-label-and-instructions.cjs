@@ -74,13 +74,20 @@ const server=http.createServer((req,res)=>{
     await page.screenshot({path:path.join(out,'instructions-desktop.png')});
     await page.locator('#addRouteDepartment').click();await page.locator('#routeDept0').selectOption('1G');
     await page.getByRole('checkbox',{name:'3部署目 エフ添付',exact:true}).check();
+    for(const [index,department] of ['品質','物流G','品質','1G'].entries()){
+      await page.locator('#addRouteDepartment').click();
+      await page.locator('#routeDept'+(index+1)).selectOption(department);
+    }
+    assert.equal(await page.locator('#addRouteDepartment').isEnabled(),true);
+    assert.match(await page.locator('#planDistributionDepartments').innerText(),/登録時・対応完了後/);
     await page.locator('#btnRegisterPlanned').click();
     assert.match(await page.locator('#confirmContent').innerText(),/サンプル3個提出/);
     await page.locator('#btnConfirmOk').click();await page.waitForFunction(()=>!!test.getRecord());
     const record=await page.evaluate(()=>test.getRecord());
     assert(record.checklistItems.some(x=>x.label==='サンプル3個提出'));
     assert.equal(record.workflowVersion,undefined);assert.equal(record.workflowSteps,undefined);
-    assert.deepEqual(record.additionalDepartmentInstructions,[{department:'1G',instructions:['エフ添付']}]);
+    assert.deepEqual(record.additionalDepartmentInstructions,[{department:'1G',instructions:['エフ添付']},...['品質','物流G','品質','1G'].map(department=>({department,instructions:[]}))]);
+    assert(record.distributionDepartments.includes('品質')&&record.distributionDepartments.includes('物流G'),'mandatory departments still receive registration mail when repeated');
     assert(!record.distributionDepartments.includes('1G'),'additional department is not sent registration mail');
     assert.equal(record.additionalInstructionsRequestedAt,undefined,'registration does not request next-process mail');
     assert(record.checklistItems.every(x=>!x.receiverChecked&&x.receiverResult===''));

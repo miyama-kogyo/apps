@@ -1434,7 +1434,7 @@
               <div id="planCustomCheckList"></div>
             </div>
             <section id="planRouteSection" class="form-group">
-              <label>追加部署へのメール展開（対応スタンプ後に一括配信・最大5部署）</label>
+              <label>追加部署へのメール展開（対応スタンプ後に一括配信）</label>
               <div id="planRouteSummary" class="route-summary"></div>
               <div id="planRouteRows"></div>
               <button type="button" id="addRouteDepartment" class="btn btn-secondary">＋ 変化点発生部署を追加</button>
@@ -3118,7 +3118,7 @@
       const first=document.getElementById('planDepartmentOccur').value || '発生部署';
       document.getElementById('planRouteSummary').textContent=`対応・承認：${source} → ${first} ／ 追加部署：${first}の対応スタンプ後にメール配信（追加部署のスタンプ不要）`;
       document.getElementById('planRouteRows').innerHTML=plannedRoute.map((step,index)=>`<div class="route-editor-row"><div class="route-editor-heading"><label for="routeDept${index}">${index+3}部署目</label><div class="route-editor-actions"><button type="button" title="前へ移動" aria-label="${index+3}部署目を前へ移動" ${index===0?'disabled':''} onclick="moveRouteDepartment(${index},-1)">↑</button><button type="button" title="後ろへ移動" aria-label="${index+3}部署目を後ろへ移動" ${index===plannedRoute.length-1?'disabled':''} onclick="moveRouteDepartment(${index},1)">↓</button><button type="button" title="部署を削除" aria-label="${index+3}部署目を削除" onclick="removeRouteDepartment(${index})">×</button></div></div><select id="routeDept${index}" aria-label="${index+3}部署目" onchange="setRouteDepartment(${index},this.value)"><option value="">選択してください</option>${masterDepartments.map(name=>`<option value="${escapeAttr(name)}" ${name===step.department?'selected':''}>${escapeHtml(name)}</option>`).join('')}</select>${renderRouteCheckInputs(step,index)}</div>`).join('');
-      document.getElementById('addRouteDepartment').disabled=plannedRoute.length>=3;
+      document.getElementById('addRouteDepartment').disabled=false;
       renderPlanLogisticsPreview();
     }
     window.setRouteDepartment=(index,value)=>{plannedRoute[index].department=value;renderPlanRoute();renderDistributionDepartments();};
@@ -3127,7 +3127,7 @@
     window.setRouteSampleCount=(index,value)=>{const step=index===-1?plannedFirstInstructions:plannedRoute[index];if(!step)return;step.sampleCount=value;renderPlanLogisticsPreview();};
     window.moveRouteDepartment=(index,offset)=>{const next=index+offset;if(next<0 || next>=plannedRoute.length)return;[plannedRoute[index],plannedRoute[next]]=[plannedRoute[next],plannedRoute[index]];renderPlanRoute();};
     window.removeRouteDepartment=index=>{plannedRoute.splice(index,1);renderPlanRoute();renderDistributionDepartments();};
-    document.getElementById('addRouteDepartment').addEventListener('click',()=>{if(plannedRoute.length>=3)return;plannedRoute.push({department:'',checks:''});renderPlanRoute();});
+    document.getElementById('addRouteDepartment').addEventListener('click',()=>{plannedRoute.push({department:'',checks:''});renderPlanRoute();});
     ['planDepartment','planDepartmentOccur','planType'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{renderPlanRoute();renderDistributionDepartments();renderPlanChecklistPreview();}));
     function buildDepartmentRoute(source,first,firstChecks,excluded){
       if(document.getElementById('planType').value!=='planned' || !plannedRoute.length)return {};
@@ -3147,7 +3147,7 @@
     function buildAdditionalDepartmentInstructions(source,first){
       if(document.getElementById('planType').value!=='planned'||!plannedRoute.length)return {};
       const names=plannedRoute.map(step=>step.department);
-      if(names.length>3||names.some(name=>!masterDepartments.includes(name))||new Set([source,first,...names]).size!==names.length+2)throw Error('追加部署は発信・発生部署と重複しない部署を3部署まで選択してください。');
+      if(names.some(name=>!name||!masterDepartments.includes(name)))throw Error('追加部署を部署マスターから選択してください。');
       return {additionalDepartmentInstructions:plannedRoute.map((step,index)=>{
         const instructions=routeCheckLabels(step);
         if(instructions.length>30)throw Error(`${index+3}部署目の指示は30件以内にしてください。`);
@@ -3179,7 +3179,7 @@
         try{deptAvailable=matches.length===1 && parseDepartmentEmails(matches[0].distributionEmail).length>0;}catch(_){}
         try{groupAvailable=parseDepartmentEmails(entry?.distributionEmail).length>0;}catch(_){}
         const missing=((departmentSelected || delayed.has(name)) && !deptAvailable) || (groupSelected && !groupAvailable) || (!departmentSelected && !groupSelected && ((isDepartment && !deptAvailable) || (isGroup && !groupAvailable)));
-        return `<label class="distribution-option"><input type="checkbox" ${isDepartment?'data-distribution-department':''} ${isGroup?'data-distribution-group':''} value="${escapeAttr(name)}" ${departmentSelected || groupSelected || delayed.has(name)?'checked':''} ${mandatory?'disabled':''}><span>${escapeHtml(name)}${delayed.has(name)?'（対応完了後）':mandatory?'（自動追加）':''}${qualityRequired?'<small>品質評価の依頼先</small>':''}${missing?'<small>通知先アドレス未設定あり</small>':''}</span></label>`;
+        return `<label class="distribution-option"><input type="checkbox" ${isDepartment?'data-distribution-department':''} ${isGroup?'data-distribution-group':''} value="${escapeAttr(name)}" ${departmentSelected || groupSelected || delayed.has(name)?'checked':''} ${mandatory?'disabled':''}><span>${escapeHtml(name)}${delayed.has(name)?required.has(name)?'（登録時・対応完了後）':'（対応完了後）':mandatory?'（自動追加）':''}${qualityRequired?'<small>品質評価の依頼先</small>':''}${missing?'<small>通知先アドレス未設定あり</small>':''}</span></label>`;
       }).join('');
     }
     ['planDepartment','planDepartmentOccur','planQualityEvaluation'].forEach(id => document.getElementById(id).addEventListener('change',renderDistributionDepartments));
