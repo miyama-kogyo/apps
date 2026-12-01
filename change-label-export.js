@@ -33,15 +33,15 @@
     await doc.fonts.ready;
     await Promise.all(Array.from(sheet.querySelectorAll('img'),img=>img.decode()));
     const bounds=sheet.getBoundingClientRect();
-    const mm=72/25.4,width=194*mm,height=bounds.height/bounds.width*width;
-    if(!bounds.width||height>281*mm+1)throw Error('明示がA4に収まりません。見出し・連絡文を短くしてください。');
+    const mm=72/25.4,width=210*mm,height=bounds.height/bounds.width*width;
+    if(!bounds.width||Math.abs(height-297*mm)>1)throw Error('明示の用紙サイズを確認できません。ページを再読み込みしてください。');
     // Rasterize the already-fitted print layout locally, at 300 dpi.
     const canvas=await root.html2canvas(sheet,{scale:300/96,backgroundColor:'#ffffff',logging:false,windowWidth:1000,windowHeight:1200,scrollX:0,scrollY:0});
     try{
       const pdf=await root.PDFLib.PDFDocument.create();
       const page=pdf.addPage([210*mm,297*mm]);
       const image=await pdf.embedPng(canvas.toDataURL('image/png'));
-      page.drawImage(image,{x:8*mm,y:297*mm-8*mm-height,width,height});
+      page.drawImage(image,{x:0,y:0,width,height:297*mm});
       pdf.setTitle('初期流動明示・変化点QR');
       return new Blob([await pdf.save()],{type:'application/pdf'});
     }finally{canvas.width=0;canvas.height=0;}

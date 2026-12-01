@@ -110,6 +110,21 @@ const server=http.createServer((req,res)=>{
     assert.match(download.suggestedFilename(),/^初明示_7067_94-300_SAMPLE_PDF_20261201\.pdf$/);
     assert.equal(await page.evaluate(()=>test.getWrites().length),1);
     await page.screenshot({path:path.join(out,'pdf-desktop.png')});
+    const layout=await page.evaluate(()=>{
+      const doc=document.getElementById('boxLabelPreviewFrame').contentDocument;
+      return [...doc.querySelectorAll('.box-label')].map(card=>{
+        const a=card.getBoundingClientRect(),b=card.parentElement.getBoundingClientRect();
+        return {margins:[a.left-b.left,a.top-b.top,b.right-a.right,b.bottom-a.bottom],width:b.width,height:b.height};
+      });
+    });
+    for(const cell of layout){
+      for(const margin of cell.margins)assert(Math.abs(margin-5*96/25.4)<.1,'equal 5mm cut margins');
+      assert(Math.abs(cell.width-105*96/25.4)<.1&&Math.abs(cell.height-74.25*96/25.4)<.1);
+    }
+    const printHtml=await page.evaluate(()=>document.getElementById('boxLabelPreviewFrame').contentDocument.documentElement.outerHTML);
+    const printPage=await browser.newPage();await printPage.setContent(printHtml);await printPage.evaluate(()=>document.fonts.ready);
+    await printPage.pdf({path:path.join(out,'label-browser-print.pdf'),preferCSSPageSize:true,printBackground:true});
+    await printPage.close();
     await page.locator('#boxLabelPreviewClose').click();
     for(const count of [1,2,4]){
       await page.locator('#boxLabelCount').selectOption(String(count));
@@ -143,9 +158,10 @@ const server=http.createServer((req,res)=>{
     await page.screenshot({path:path.join(out,'instructions-mobile.png')});
     assert.deepEqual(errors,[]);
     const {PDFDocument}=require(path.join(process.argv[2],'pdf-lib'));
-    for(const name of ['label-1.pdf','label-2.pdf','label-4.pdf','label-8.pdf','label-mobile.pdf']){
+    for(const name of ['label-1.pdf','label-2.pdf','label-4.pdf','label-8.pdf','label-mobile.pdf','label-browser-print.pdf']){
       const doc=await PDFDocument.load(fs.readFileSync(path.join(out,name)));
-      assert.equal(doc.getPageCount(),1);const size=doc.getPage(0).getSize();assert(Math.abs(size.width-595.276)<.1&&Math.abs(size.height-841.89)<.1);
+      const tolerance=name==='label-browser-print.pdf'?.5:.1;
+      assert.equal(doc.getPageCount(),1);const size=doc.getPage(0).getSize();assert(Math.abs(size.width-595.276)<tolerance&&Math.abs(size.height-841.89)<tolerance);
     }
     console.log('PASS 1/2/4/8 A4 PDFs, mobile download, print unchanged, save failure, dependency retry without duplicate database write, draft/disabled guards, no page errors.');
   }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
