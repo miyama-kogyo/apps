@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
-const source = ['Code.gs','ContentChangeNotification.gs','WorkflowRouteNotification.gs'].map(file=>fs.readFileSync(`${__dirname}/${file}`,'utf8')).join('\n');
+const source = ['Code.gs','ContentChangeNotification.gs','WorkflowRouteNotification.gs','DeliverySwitchNotification.gs'].map(file=>fs.readFileSync(`${__dirname}/${file}`,'utf8')).join('\n');
 const prefix = 'projects/abnreport-fd733/databases/(default)/documents';
 const at = '2026-10-08T01:00:00.123456Z';
 const record = (overrides = {}) => ({_name:`${prefix}/changepoints/test card`,type:'planned',approvalStatus:'draft',approvalRequestedAt:at,planneddepartment:'Sender',department:'Receiver',createdBy:'Creator',content:'Test only',...overrides});
@@ -440,3 +440,19 @@ const manifest=JSON.parse(fs.readFileSync(`${__dirname}/appsscript.json`,'utf8')
 assert.ok(manifest.oauthScopes.includes('https://www.googleapis.com/auth/cloud-platform'));
 console.log('PASS password reset: Gmail sender flow, Firebase link generation, exact-domain validation, stale/unknown skip, cooldown, deletion and uncertain-send hold.');
 console.log('PASS: mocked Gmail/Firestore tests; routing, allowlist, stages, cursor, duplicate prevention, stale requests, quotas, uncertain send, owner, trigger lifecycle and queue capacity. No real email or database writes.');
+
+function deliverySetup(){
+  const t=setup();t.ctx.enableAutomaticMasterRecipients();
+  t.env.departments=[{name:'品質',notificationEmail:'origin@miyama-unitec.co.jp',distributionEmail:'quality@miyama-unitec.co.jp'}, {name:'物流G',distributionEmail:'logistics@miyama-unitec.co.jp'}];
+  t.env.distributionGroups=[{_name:'masters/changeDistribution/items/工程変更',name:'工程変更',distributionEmail:'change@miyama-unitec.co.jp,origin@miyama-unitec.co.jp'}];
+  t.env.records=[record({approvalStatus:'approved',approvalRequestedAt:undefined,planneddepartment:'品質',deliveryTrackingEnabled:true,deliveryNotificationTargets:['工程変更','品質','物流G'],deliverySwitchRecordedAt:at,deliverySwitch:{eventId:'event1',deliveryDate:'2026-12-01',deliveryBin:'2',worker:'test',matchedAt:'2026-12-01T01:00:00Z'}})];
+  return t;
+}
+t=deliverySetup();t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1);assert.equal(new Set(t.sent[0].to.split(',')).size,4);assert.match(t.sent[0].subject,/切替便/);assert.match(t.sent[0].body,/実際の納入到着/);t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'first delivery only');
+t=deliverySetup();t.env.records[0].deliveryNotificationTargets=[];t.ctx.pollApprovalNotifications();assert.equal(t.sent[0].to,'origin@miyama-unitec.co.jp');
+for(const patch of [{deliveryTrackingEnabled:false},{switchStatus:'canceled'},{deliverySwitch:null}]){t=deliverySetup();Object.assign(t.env.records[0],patch);t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0);}
+t=deliverySetup();t.ctx.collectApprovalRequests();t.env.records[0].deliveryTrackingEnabled=false;t.ctx.processApprovalJobs();assert.equal(t.sent.length,0,'recheck management before send');
+t=deliverySetup();t.env.departments[1].distributionEmail='';t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0,'missing selected recipient holds entire mail');
+t=deliverySetup();t.env.quota=3;t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,0,'all recipients quota');
+t=deliverySetup();t.env.sendError=true;t.ctx.pollApprovalNotifications();t.ctx.pollApprovalNotifications();assert.equal(t.sent.length,1,'uncertain never resent');
+console.log('PASS switch delivery notification: selected targets + origin, dedup, optional management, canceled/stale, master missing, quota and uncertain safeguards.');

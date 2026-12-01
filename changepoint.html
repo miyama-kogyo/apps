@@ -1414,6 +1414,25 @@
             <label id="distributionLabel">展開先<span class="required">*</span></label>
             <div id="planDistributionDepartments" class="distribution-options" role="group" aria-labelledby="distributionLabel"></div>
           </div>
+          <div class="form-group">
+            <label for="planDeliveryRequired">切替管理</label>
+            <select id="planDeliveryRequired"><option value="no">不要</option><option value="yes">要</option></select>
+          </div>
+          <div id="planDeliverySettings" hidden>
+          <div class="form-group">
+            <label>切替便の通知先（複数可）</label>
+            <div id="planDeliveryTargets" class="distribution-options">
+              <label class="distribution-option"><input type="checkbox" value="工程変更" checked><span>工程変更</span></label>
+              <label class="distribution-option"><input type="checkbox" value="品質"><span>品質</span></label>
+              <label class="distribution-option"><input type="checkbox" value="物流G"><span>物流G</span></label>
+            </div>
+            <small>発信部署の通知先にも配信</small>
+          </div>
+          <div class="form-group">
+            <label for="planLogisticsInstruction">物流Gへの指示（任意）</label>
+            <textarea id="planLogisticsInstruction" maxlength="2000" rows="3"></textarea>
+          </div>
+          </div>
 
           <div class="form-group">
             <label>分類別チェック項目</label>
@@ -1607,6 +1626,7 @@
       <div id="detailCardToolbar" class="detail-card-toolbar" hidden>
         <button type="button" id="btnCardWorkflow">確認・承認へ</button>
         <button type="button" id="btnCardPrint">カード印刷・QR</button>
+        <button type="button" id="btnBoxCard">切替管理</button>
       </div>
       <div class="modal-body" id="detailBody"></div>
       <div id="detailActions" class="modal-actions" style="display:none;padding:16px 24px;border-top:1px solid #e0e0e0;gap:12px;flex-direction:column;">
@@ -1778,6 +1798,7 @@
       sync();
     })();
   </script>
+  <script src="change-delivery-core.js?v=20261201"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -2254,6 +2275,8 @@
       document.getElementById('approvalWorkflow').scrollIntoView({ behavior:'smooth', block:'start' });
     });
     document.getElementById('btnCardPrint').addEventListener('click', () => window.printChangeCard());
+    document.getElementById('btnBoxCard').addEventListener('click',openBoxCardSettings);
+    document.getElementById('planDeliveryRequired').addEventListener('change',()=>{document.getElementById('planDeliverySettings').hidden=document.getElementById('planDeliveryRequired').value!=='yes';});
     document.getElementById('btnOpenLastCard').addEventListener('click', () => {
       if (!lastRegisteredPlanned) return;
       const item = changepointData.find(p => p._id === lastRegisteredPlanned.docId) || { ...lastRegisteredPlanned, _id:lastRegisteredPlanned.docId };
@@ -3122,6 +3145,7 @@
         <div class="confirm-item"><div class="confirm-label">変化点分類</div><div class="confirm-value">${escapeHtml(category)}</div></div>
         <div class="confirm-item"><div class="confirm-label">変化点発生部署</div><div class="confirm-value">${escapeHtml(department)}</div></div>
         <div class="confirm-item"><div class="confirm-label">品質評価</div><div class="confirm-value">${planQualityEvaluationRequired()?'要':'不要'}</div></div>
+        <div class="confirm-item"><div class="confirm-label">切替管理</div><div class="confirm-value">${document.getElementById('planDeliveryRequired').value==='yes'?'要 / '+Array.from(document.querySelectorAll('#planDeliveryTargets input:checked'),x=>escapeHtml(x.value)).concat('発信部署').join('、'):'不要'}</div></div>
         <div class="confirm-item"><div class="confirm-label">展開先</div><div class="confirm-value">${[...selectedDistributionDepartments(),...selectedDistributionGroups()].map(escapeHtml).join('、')}</div></div>
         <div class="confirm-item"><div class="confirm-label">対象ライン名</div><div class="confirm-value">${escapeHtml(lineName)}</div></div>
         <div class="confirm-item"><div class="confirm-label">工程名・作業内容</div><div class="confirm-value">${escapeHtml(processName)}</div></div>
@@ -3296,7 +3320,10 @@
         document: '', documentUrl: '', checklistItems, excludedChecklistItems, approvalStatus: 'draft', approvalRequestedAt: serverTimestamp(), specialHandlingStatus: '', relatedReviewCompleted: false,
         continuedManagementRequired: false, managementUntil: '', createdBy,
         createdAt: serverTimestamp(), distributionDepartments, distributionGroups:selectedDistributionGroups(), distributionRequestedAt:serverTimestamp(),
-        checklistVersion:'snapshot_v1',qualityEvaluationRequired:planQualityEvaluationRequired() };
+        checklistVersion:'snapshot_v1',qualityEvaluationRequired:planQualityEvaluationRequired(),
+        deliveryTrackingEnabled:document.getElementById('planDeliveryRequired').value==='yes',
+        deliveryNotificationTargets:Array.from(document.querySelectorAll('#planDeliveryTargets input:checked'),x=>x.value),
+        logisticsInstruction:document.getElementById('planDeliveryRequired').value==='yes'?document.getElementById('planLogisticsInstruction').value.trim():'' };
       if (type === 'sudden') Object.assign(data,{workflowKind:'unplanned_response_v2',qualityCheckOnly:true,responseDepartment:'品質',approvalStatus:'draft',approvalRequestedAt:serverTimestamp(),postCheckRevision:0,checklistItems:[],excludedChecklistItems:[]});
       try{Object.assign(data,buildDepartmentRoute(planneddepartment,department,checklistItems,excludedChecklistItems));}catch(error){alert(error.message);return;}
       registrationSaving = true;
@@ -3313,6 +3340,7 @@
         lastDetailHtmlUrl = null;
         setExportButtonEnabled(true);
         document.getElementById('plannedForm').reset();
+        document.getElementById('planDeliverySettings').hidden=true;
         plannedRoute=[];renderPlanRoute();
         additionalDistributionDepartments.clear();
         additionalDistributionGroups.clear();
@@ -4521,6 +4549,106 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       return '<article class="board-issued-card"><div class="issued-card-preview">'+renderChangeTicket(item,'原本','発信部署')+
         '</div><button type="button" class="board-change" data-change-id="'+escapeAttr(item._id)+'" aria-label="'+escapeAttr((item.lineName||'ライン未設定')+' 整理No. '+(item.serialNo||'-')+' の変化点カードを開く')+'"></button></article>';
     }
+    let boxCardItem=null,boxCardSaving=false;
+    function boxSettingsToken(item){return JSON.stringify([item.deliveryTrackingEnabled, item.deliveryNotificationTargets, item.logisticsInstruction,item.boxLabelTitle,item.boxLabelNote]);}
+    function openBoxCardSettings(){
+      if(!currentDetailItem?._id)return;
+      boxCardItem=currentDetailItem;
+      let dialog=document.getElementById('boxCardDialog');
+      if(!dialog){
+        document.body.insertAdjacentHTML('beforeend',`<dialog id="boxCardDialog" style="width:min(620px,calc(100% - 24px));max-height:90dvh;overflow:auto;margin:auto;border:0;border-radius:8px;padding:20px;">
+          <h2 style="font-size:20px">箱添付カード・切替便</h2><p id="boxCardIdentity"></p>
+          <label for="boxDeliveryRequired">切替管理</label><select id="boxDeliveryRequired"><option value="no">不要</option><option value="yes">要</option></select>
+          <div id="boxDeliverySettings"><label>切替便の通知先（複数可）</label><div id="boxDeliveryTargets" class="distribution-options"></div><small>発信部署の通知先にも配信</small>
+          <h3 style="font-size:16px;margin-top:16px">物流Gの確認項目</h3><ul id="boxLogisticsChecks"></ul>
+          <label for="boxLogisticsInstruction">物流Gへの指示（任意）</label><textarea id="boxLogisticsInstruction" maxlength="2000" rows="4" style="width:100%;font-size:16px;padding:8px"></textarea>
+          <label for="boxLabelTitle">明示の見出し</label><input id="boxLabelTitle" maxlength="48" style="width:100%;font-size:16px;padding:8px">
+          <label for="boxLabelNote">明示の連絡文</label><textarea id="boxLabelNote" maxlength="160" rows="3" style="width:100%;font-size:16px;padding:8px"></textarea>
+          <label for="boxLabelCount">印刷枚数（A4・最大8枚）</label><select id="boxLabelCount"><option value="8">8枚</option><option value="4">4枚</option><option value="2">2枚</option><option value="1">1枚</option></select>
+          </div><p id="boxDeliveryResult"></p><p id="boxCardStatus" role="status"></p>
+          <div class="confirm-modal-buttons" style="flex-wrap:wrap"><button type="button" id="boxCardClose" class="btn btn-secondary">閉じる</button><button type="button" id="boxCardSave" class="btn btn-primary">保存</button><button type="button" id="boxCardPreview" class="btn btn-secondary">明示プレビュー</button><button type="button" id="boxCardPrint" class="btn btn-primary">保存して明示を印刷</button></div></dialog>`);
+        dialog=document.getElementById('boxCardDialog');
+        document.getElementById('boxCardClose').onclick=()=>{if(!boxCardSaving)dialog.close();};
+        document.getElementById('boxCardSave').onclick=()=>saveBoxCardSettings(false);
+        document.getElementById('boxCardPrint').onclick=()=>saveBoxCardSettings(true);
+        document.getElementById('boxCardPreview').onclick=previewBoxCard;
+        document.getElementById('boxDeliveryRequired').onchange=syncBoxDeliveryMode;
+        dialog.addEventListener('cancel',e=>{if(boxCardSaving)e.preventDefault();});
+      }
+      const item=boxCardItem,selected=ChangeDelivery.selectedTargets(item);
+      document.getElementById('boxCardIdentity').textContent=`${item.lineName||'-'} / 整理No. ${item.serialNo||'-'}`;
+      document.getElementById('boxDeliveryTargets').innerHTML=ChangeDelivery.targets.map(name=>`<label class="distribution-option"><input type="checkbox" value="${name}" ${selected.includes(name)?'checked':''}><span>${name}</span></label>`).join('');
+      document.getElementById('boxLogisticsChecks').innerHTML=ChangeDelivery.instructions(item).map(x=>`<li>${escapeHtml(x)}</li>`).join('')||'<li>確認項目なし</li>';
+      document.getElementById('boxLogisticsInstruction').value=item.logisticsInstruction||'';
+      document.getElementById('boxLabelTitle').value=item.boxLabelTitle||item.content||'';
+      document.getElementById('boxLabelNote').value=item.boxLabelNote??ChangeDelivery.defaultLabelNote;
+      document.getElementById('boxDeliveryRequired').value=item.deliveryTrackingEnabled===true?'yes':'no';
+      syncBoxDeliveryMode();
+      document.getElementById('boxDeliveryResult').textContent=item.deliverySwitch?`切替便：${item.deliverySwitch.deliveryDate} / ${item.deliverySwitch.deliveryBin}便（明細・照合記録）`:'切替便：未記録';
+      document.getElementById('boxCardStatus').textContent='';
+      dialog.showModal();
+    }
+    function syncBoxDeliveryMode(){
+      const enabled=document.getElementById('boxDeliveryRequired').value==='yes';
+      document.getElementById('boxDeliverySettings').hidden=!enabled;
+      document.getElementById('boxCardPrint').hidden=!enabled;
+      document.getElementById('boxCardPreview').hidden=!enabled;
+    }
+    async function previewBoxCard(){
+      if(!boxCardItem||document.getElementById('boxDeliveryRequired').value!=='yes')return;
+      const w=window.open('','_blank');if(!w)return;
+      try{await renderBoxLabelWindow(w,{...boxCardItem,deliveryTrackingEnabled:true,boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim()},Number(document.getElementById('boxLabelCount').value),false);}
+      catch(error){w.close();document.getElementById('boxCardStatus').textContent=error.message;}
+    }
+    async function renderBoxLabelWindow(w,item,count,print){
+      w.document.title='明示を準備中';w.document.body.textContent='準備中';
+      const qr=await createQrDataUrl('MIYAMA-CP:1:'+item._id);
+      const html=ChangeDelivery.labelHtml(item,qr,count);
+      if(w.closed)return;
+      w.document.open();w.document.write(html);w.document.close();
+      if(!print)w.document.title='未保存の明示プレビュー';
+      await Promise.all(Array.from(w.document.images,img=>img.decode()));await w.document.fonts.ready;
+      for(const title of w.document.querySelectorAll('.label-title')){
+        let size=32;while(title.scrollHeight>title.clientHeight+1&&size>16){size--;title.style.fontSize=size+'px';}
+        if(title.scrollHeight>title.clientHeight+1)throw Error('明示の見出しが長すぎます。短くしてください。');
+      }
+      for(const card of w.document.querySelectorAll('.box-label')){
+        const note=card.querySelector('.label-note');let size=17;
+        while(note.scrollHeight>note.clientHeight+1&&size>12){size--;note.style.fontSize=size+'px';}
+        if(note.scrollHeight>note.clientHeight+1||card.scrollHeight>card.clientHeight+1)throw Error('明示の文字が枠に収まりません。見出し・連絡文を短くしてください。');
+      }
+      if(print){w.focus();w.print();}
+    }
+    async function saveBoxCardSettings(print){
+      if(boxCardSaving||!boxCardItem)return;
+      const expected=boxCardItem,who=getActorName();if(!who)return;
+      const enabled=document.getElementById('boxDeliveryRequired').value==='yes';
+      if(print&&!enabled)return;
+      const fields={deliveryTrackingEnabled:enabled,deliveryNotificationTargets:Array.from(document.querySelectorAll('#boxDeliveryTargets input:checked'),x=>x.value),logisticsInstruction:document.getElementById('boxLogisticsInstruction').value.trim(),boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim(),deliverySettingsUpdatedBy:who,deliverySettingsUpdatedAt:serverTimestamp()};
+      const printCount=Number(document.getElementById('boxLabelCount').value);
+      if(print&&(!fields.boxLabelTitle||fields.boxLabelTitle.length>48||fields.boxLabelNote.length>160)){document.getElementById('boxCardStatus').textContent='明示の見出しは1～48文字、連絡文は160文字以内にしてください。';return;}
+      const w=print?window.open('','_blank'):null;
+      if(print&&!w){alert('印刷画面のポップアップを許可してください。');return;}
+      if(w){w.document.title='箱添付カードを準備中';w.document.body.textContent='準備中';}
+      boxCardSaving=true;
+      ['boxCardSave','boxCardPrint','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=true);
+      try{
+        let saved;
+        await runTransaction(db,async tx=>{
+          const target=doc(db,'changepoints',expected._id),snap=await tx.get(target);
+          if(!snap.exists())throw Error('この変化点は削除されています。');
+          const live=snap.data();
+          if(ChangeDelivery.canceled(live))throw Error('取消済みの変化点です。');
+          if(boxSettingsToken(live)!==boxSettingsToken(expected))throw Error('別の端末で設定が変更されています。開き直してください。');
+          tx.update(target,fields);saved={...live,...fields,_id:expected._id};
+        });
+        boxCardItem=saved;
+        if(currentDetailItem?._id===saved._id)currentDetailItem={...currentDetailItem,...fields};
+        document.getElementById('boxCardStatus').textContent='保存しました。';
+        if(w)await renderBoxLabelWindow(w,saved,printCount,true);
+      }catch(error){if(w&&!w.closed)w.close();document.getElementById('boxCardStatus').textContent='保存・印刷できませんでした：'+error.message;}
+      finally{boxCardSaving=false;['boxCardSave','boxCardPrint','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=false);}
+    }
     window.printChangeCard = async function(item = currentDetailItem){
       if (!item || (!['planned','sudden'].includes(item.type) && item.workflowManaged !== true)) return false;
       const w = window.open('', '_blank');
@@ -4751,6 +4879,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         </div>`;
         if (isPlannedCP) body += `<div class="detail-section"><div class="detail-section-title">発信部署（起票部署）</div><div class="detail-section-content">${escapeHtml(item.planneddepartment || '-')}</div></div><div class="detail-section"><div class="detail-section-title">工程名・作業内容</div><div class="detail-section-content">${escapeHtml(item.processName || '-')}</div></div>`;
         body += `<div class="detail-section"><div class="detail-section-title">📝 変化点内容</div><div class="detail-section-content">${escapeHtml(item.content || '-')}</div></div>`;
+        body += `<div class="detail-section"><div class="detail-section-title">切替管理：${item.deliveryTrackingEnabled===true?'要':'不要'}</div>${item.deliverySwitch?`<div class="detail-section-content">切替便：${escapeHtml(item.deliverySwitch.deliveryDate)} / ${escapeHtml(item.deliverySwitch.deliveryBin)}便（明細・照合記録）</div>`:''}</div>`;
         if (item.document) body += `<div class="detail-section"><div class="detail-section-title">📎 関連資料</div><div class="detail-section-content">${escapeHtml(item.document)}</div></div>`;
       }
       if (isCP && hasActualDisplayDate(item)) body += `<div class="detail-section"><div class="detail-section-title">実施予定日</div><div class="detail-section-content">${escapeHtml(item.occurrenceDate || '未定')}</div></div>`;

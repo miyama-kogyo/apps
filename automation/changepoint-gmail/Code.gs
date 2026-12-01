@@ -39,6 +39,7 @@ function firestoreRead(path, body) {
 }
 
 function firestoreValue(value) {
+  if ('mapValue' in value) return Object.fromEntries(Object.entries(value.mapValue.fields || {}).map(([key,entry])=>[key,firestoreValue(entry)]));
   if ('arrayValue' in value) return (value.arrayValue.values || []).map(firestoreValue);
   if ('stringValue' in value) return value.stringValue;
   if ('timestampValue' in value) return value.timestampValue;
@@ -334,6 +335,7 @@ function notificationStreams() {
     {kind:'distribution',field:'distributionRequestedAt',cursor:'CURSOR_DISTRIBUTION'},
     {kind:'quality_result',field:'qualityEvaluationUpdatedAt',cursor:'CURSOR_QUALITY_RESULT'},
     {kind:'content_changed',field:'contentChangedAt',cursor:'CURSOR_CONTENT_CHANGED'},
+    {kind:'delivery_switch',field:'deliverySwitchRecordedAt',cursor:'CURSOR_DELIVERY_SWITCH'},
     {kind:'route_response',field:'workflowRequestAt',cursor:'CURSOR_ROUTE_RESPONSE'}
   ];
 }
@@ -427,6 +429,7 @@ function collectOverdueReminders() {
 }
 
 function isResultNotificationCurrent(item, kind) {
+  if (kind === 'delivery_switch') return deliverySwitchCurrent(item);
   if (kind === 'content_changed') return Boolean(item && item.contentChangedAt && item.contentChangedBy && item.contentChangeSummary);
   if (!item || !(item.type === 'planned' || item.workflowManaged === true)) return false;
   if (item.switchStatus === 'canceled' || item.switchState === 'canceled') return false;
@@ -482,6 +485,7 @@ function collectNotificationStream(stream) {
 }
 
 function resolveRecipient(item, departments, kind) {
+  if (kind === 'delivery_switch') return resolveDeliverySwitchRecipient(item,departments,item.deliveryNotificationTargets?.includes('工程変更')?readDistributionGroups():[]);
   if (kind === 'content_changed') return resolveContentChangeRecipient(item,departments);
   if (isDepartmentRoute(item) && ['approval_request','route_response','overdue_reminder'].includes(kind)) return resolveRouteRecipient(item,departments,kind);
   if (kind === 'distribution' || kind === 'quality_result') return resolveDistributionRecipient(item,departments,item.qualityEvaluationRequired === true || item.distributionGroups && item.distributionGroups.length ? readDistributionGroups() : []);
@@ -672,6 +676,7 @@ function processApprovalJobs() {
       const message = kind === 'approval_request' ? approvalMessage(item, recipient)
         : kind === 'route_response' ? routeResponseMessage(item,recipient)
         : kind === 'content_changed' ? contentChangeMessage(item,recipient)
+        : kind === 'delivery_switch' ? deliverySwitchMessage(item,recipient)
         : kind === 'distribution' ? distributionMessage(item,recipient)
         : kind === 'quality_result' ? qualityResultMessage(item,recipient)
         : reminder ? overdueReminderMessage(item,recipient) : resultMessage(item,recipient,kind);
