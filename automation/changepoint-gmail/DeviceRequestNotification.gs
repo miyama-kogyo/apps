@@ -1,5 +1,5 @@
 const DEVICE_NOTICE = Object.freeze({
-  recipients: 'ktakada@miyama-unitec.co.jp,ktachino@miyama-unitec.co.jp,mii@miyama-unitec.co.jp',
+  recipients: 'ktakada@miyama-unitec.co.jp,admin@miyama-unitec.co.jp,mii@miyama-unitec.co.jp',
   prefix: 'DEVICE_NOTICE_JOB_',
   appUrl: 'https://miyama-kogyo.github.io/apps/idmng.html'
 });

@@ -9,7 +9,7 @@ function setup(){
  return {c,props,sent,triggers,add,set quota(v){quota=v;},set fail(v){fail=v;},set rows(v){rows=v;},docs};
 }
 {
- const t=setup();t.c.enableDeviceRequestNotifications();assert.equal(t.triggers.length,1);t.add('one');t.c.pollDeviceRequestNotifications();assert.equal(t.sent.length,1);assert.equal(t.sent[0].to,'ktakada@miyama-unitec.co.jp,ktachino@miyama-unitec.co.jp,mii@miyama-unitec.co.jp');assert.match(t.sent[0].body,/PC0001/);t.c.pollDeviceRequestNotifications();assert.equal(t.sent.length,1);
+ const t=setup();t.c.enableDeviceRequestNotifications();assert.equal(t.triggers.length,1);t.add('one');t.c.pollDeviceRequestNotifications();assert.equal(t.sent.length,1);assert.equal(t.sent[0].to,'ktakada@miyama-unitec.co.jp,admin@miyama-unitec.co.jp,mii@miyama-unitec.co.jp');assert.match(t.sent[0].body,/PC0001/);t.c.pollDeviceRequestNotifications();assert.equal(t.sent.length,1);
 }
 for(const status of ['approved','rejected']){const t=setup();t.add(status,status);t.c.pollDeviceRequestNotifications();assert.equal(t.sent.length,0);}
 {const t=setup();t.add('quota');t.quota=2;t.c.pollDeviceRequestNotifications();assert.equal(t.sent.length,0);t.quota=30;t.c.pollDeviceRequestNotifications();assert.equal(t.sent.length,1);}

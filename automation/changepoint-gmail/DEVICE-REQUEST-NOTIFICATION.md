@@ -5,7 +5,8 @@
 既存のコード・宛先・通知開始日時・トリガーは変更していない。
 
 - 送信元: miyama.firebase@gmail.com
-- 宛先（To）: ktakada@miyama-unitec.co.jp, ktachino@miyama-unitec.co.jp, mii@miyama-unitec.co.jp
+- 宛先（To）: ktakada@miyama-unitec.co.jp, admin@miyama-unitec.co.jp, mii@miyama-unitec.co.jp
+- 2026-12-02: 舘野さん個人宛てから施設環境G共有アドレスへ変更。開始日時・カーソル・送信履歴を保持し、過去分は再送しない。
 - 対象: 開始日時以降のFirestore `deviceRequests`。送信直前も `pending` の申請のみ。
 - 頻度: `pollDeviceRequestNotifications`の専用5分間隔トリガー。即時送信ではない。
 - 内容: 申請者名、申請メールアドレス、端末名、端末ID、申請日時、管理コンソールリンク。
