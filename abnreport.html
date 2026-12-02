@@ -765,11 +765,13 @@
       <!-- ===== 端末ID発行・申請セクション ===== -->
       <div id="deviceApplySection" style="margin-top:16px;padding-top:16px;border-top:1px solid #e8e8e8;">
         <p style="font-size:.85rem;color:#888;margin-bottom:8px;font-weight:bold;">🖥️ この端末でのアクセス申請</p>
-        <p style="font-size:.82rem;color:#999;margin-bottom:8px;">初めてご利用の端末は管理者への申請が必要です。</p>
+        <p style="font-size:.82rem;color:#666;margin-bottom:8px;">端末の利用許可はブラウザごとに確認します。以前利用できていた方は、まず以前と同じブラウザ・プロファイルで開いているか確認してください。</p>
         <div id="deviceApplyWorkflowNotice" role="note" style="margin:12px 0;padding:12px;border-left:4px solid #c62828;background:#fff3f1;color:#92251e;font-size:.85rem;line-height:1.7;overflow-wrap:anywhere;">
-          <p><strong>使用開始には「この申請」と「ワークフロー【IT】異常履歴アプリ使用申請書」の両方が必要です。</strong></p>
-          <p style="margin-top:8px;"><strong>この申請の完了後、ワークフローについても必ず提出をお願いします。</strong></p>
+          <p><strong>初めて利用する方：</strong>「この端末でのアクセス申請」と「ワークフロー【IT】異常履歴アプリ使用申請書」の両方を提出してください。</p>
+          <p style="margin-top:8px;"><strong>ワークフロー承認済みで、以前利用していた方：</strong>端末の再申請だけで構いません。同じ利用内容であれば、ワークフローの再提出やユーザーの再登録は不要です。</p>
+          <p style="margin-top:8px;">申請送信後は管理者の端末承認をお待ちください。この画面は閉じて構いません。承認後、同じブラウザで開き、以前のメールアドレス・パスワードでログインしてください。</p>
         </div>
+        <p id="deviceStorageWarning" role="status" hidden style="margin:10px 0;color:#b45309;font-size:.85rem;line-height:1.6;"></p>
         <div style="background:#f4f6ff;border:1.5px solid #a0aef0;border-radius:6px;padding:10px 12px;font-size:.82rem;word-break:break-all;margin-bottom:10px;display:flex;align-items:center;gap:8px;">
           <span style="color:#667eea;font-weight:bold;flex-shrink:0;">端末ID</span>
           <span id="displayDeviceId" style="color:#333;flex:1;"></span>
@@ -1771,7 +1773,7 @@ function isValidDeviceId(id){
 
 function getStoredDeviceId(store){
   try {
-    const id = store.getItem(DEVICE_ID_KEY);
+    const id = window[store].getItem(DEVICE_ID_KEY);
     return isValidDeviceId(id) ? id.trim() : null;
   } catch(e) {
     return null;
@@ -1780,8 +1782,8 @@ function getStoredDeviceId(store){
 
 function setStoredDeviceId(store, id){
   try {
-    store.setItem(DEVICE_ID_KEY, id);
-    return store.getItem(DEVICE_ID_KEY) === id;
+    window[store].setItem(DEVICE_ID_KEY, id);
+    return window[store].getItem(DEVICE_ID_KEY) === id;
   } catch(e) {
     return false;
   }
@@ -1817,14 +1819,14 @@ function createDeviceId(){
 
 function getDeviceId(){
   const candidates = [
-    ['localStorage', getStoredDeviceId(localStorage)],
+    ['localStorage', getStoredDeviceId('localStorage')],
     ['cookie', getCookieDeviceId()]
   ];
   const found = candidates.find(([, id]) => isValidDeviceId(id));
   const id = found ? found[1] : createDeviceId();
 
   DEVICE_ID_STATUS.source = found ? found[0] : 'new';
-  DEVICE_ID_STATUS.savedToLocalStorage = setStoredDeviceId(localStorage, id);
+  DEVICE_ID_STATUS.savedToLocalStorage = setStoredDeviceId('localStorage', id);
   DEVICE_ID_STATUS.savedToCookie = setCookieDeviceId(id);
 
   return id;
@@ -1991,7 +1993,7 @@ async function isDeviceAllowed(){
     return snap.exists() && snap.data()?.allowed === true;
   } catch(e) {
     console.warn('isDeviceAllowed error', e);
-    return false;
+    throw new Error('端末の承認状態を確認できませんでした。未登録と確定したわけではありません。再申請せず、通信状態を確認して再度ログインしてください。繰り返す場合はIT管理者へ連絡してください。');
   }
 }
 
@@ -2034,7 +2036,7 @@ function showDeviceApplyUI(userEmail) {
   if (msg) {
     msg.style.color = '#b45309';
     msg.innerHTML =
-      '⚠️ この端末は未登録です。<br>下の「申請する」ボタンから管理者へ申請してください。';
+      'このブラウザの端末IDは利用が許可されていません。<br>以前利用できていた場合は、以前と同じブラウザ・プロファイルか確認してください。サイトデータの削除などで端末IDが変わった場合は、下から端末の再申請をお願いします。';
   }
   const section = document.getElementById('deviceApplySection');
   if (section) {
@@ -2055,9 +2057,9 @@ function initDeviceApplyUI() {
   if (el) el.textContent = DEVICE_ID;
 
   if (!DEVICE_ID_STATUS.savedToLocalStorage && !DEVICE_ID_STATUS.savedToCookie) {
-    const msg = document.getElementById('authMsg');
-    if (msg && !msg.textContent) {
-      msg.style.color = '#b45309';
+    const msg = document.getElementById('deviceStorageWarning');
+    if (msg) {
+      msg.hidden = false;
       msg.textContent = 'ブラウザの保存機能が制限されているため、端末IDが毎回変わる可能性があります。通常モードで開くか、サイトデータ保存を許可してください。';
     }
   }
@@ -2113,7 +2115,7 @@ function initDeviceApplyUI() {
         applyBtn.textContent = '✅ 申請しました。管理者の承認をお待ちください';
         applyBtn.style.background = '#10b981';
         const msg = document.getElementById('authMsg');
-        if (msg) { msg.style.color = '#059669'; msg.textContent = '申請が送信されました。管理者が承認後にログインできます。'; }
+        if (msg) { msg.style.color = '#059669'; msg.textContent = '端末申請を受け付けました。この画面は閉じて構いません。管理者の承認後、同じブラウザでログインしてください。初めて利用する方はワークフローも提出してください。既に承認済みの方は、同じ利用内容であればワークフローの再提出・ユーザー再登録は不要です。'; }
       } catch(e) {
         console.error('申請送信失敗:', e);
         applyBtn.disabled = false;
@@ -2411,7 +2413,7 @@ onAuthStateChanged(auth, async (user)=>{
         return;
       }
 
-      // 2) 端末認証は一時的に無効化中
+      // 2) 端末の利用許可を確認（取得失敗と未承認を区別する）
       const role = profile?.role || 'user';
       const allowed = await isDeviceAllowed();
 
