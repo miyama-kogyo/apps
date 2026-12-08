@@ -1133,6 +1133,15 @@
     .board-issued-card .issued-card-preview .sign div { padding:3px; min-height:40px; }
     .stamp-readiness { margin:8px 0; font-size:13px; color:#5d6b62; }
     .master-tabs { flex-wrap:wrap; }
+    #masterQualityMail [hidden] { display:none!important; }
+    .quality-mail-actions { display:flex;gap:10px;flex-wrap:wrap;margin:14px 0; }
+    #qualityMailForm { display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:18px 0; }
+    #qualityMailForm label { flex:1;min-width:200px;font-size:14px; }
+    #qualityMailEmail { display:block;width:100%;min-width:0;box-sizing:border-box;margin-top:6px;padding:10px;border:1px solid #bdcbc2;border-radius:4px;font-size:16px; }
+    .quality-mail-row { display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #dbe3df;padding:12px 0; }
+    .quality-mail-row span { min-width:0;overflow-wrap:anywhere; }
+    .quality-mail-row button { flex-shrink:0; }
+    #qualityMailStatus { margin-top:14px;overflow-wrap:anywhere; }
     .master-tab { white-space:nowrap; flex-shrink:0; }
     #masterDistribution .master-table { table-layout:fixed; }
     #masterDistribution th,#masterDistribution td { padding:8px; }
@@ -1572,6 +1581,7 @@
         <div class="master-tabs">
           <button class="master-tab active" data-tab="department">部署</button>
           <button class="master-tab" data-tab="distribution">展開先</button>
+          <button class="master-tab" data-tab="qualityMail">品管チェック通知先</button>
           <button class="master-tab" data-tab="line">ライン</button>
           <button class="master-tab" data-tab="checklist">分類・チェック項目</button>
         </div>
@@ -1590,6 +1600,21 @@
             <thead><tr><th>展開先</th><th>メールアドレス</th><th>操作</th></tr></thead>
             <tbody id="distributionTableBody"></tbody>
           </table>
+        </div>
+        <div id="masterQualityMail" class="master-content" style="display:none;">
+          <h2 style="font-size:20px;">計画外変化点の品管チェック通知先</h2>
+          <div class="quality-mail-actions">
+            <button type="button" class="btn btn-primary" id="qualityMailLogin">管理者ログイン</button>
+            <button type="button" class="btn" id="qualityMailLogout" hidden>管理者ログアウト</button>
+            <button type="button" class="btn" id="qualityMailReload" hidden>再読み込み</button>
+          </div>
+          <a id="qualityMailHosted" href="https://miyama-kogyo.github.io/apps/changepoint.html?settings=qualityMail" target="_blank" rel="noopener" hidden>公開版の通知先設定を開く</a>
+          <form id="qualityMailForm" hidden>
+            <label for="qualityMailEmail">メールアドレス<input id="qualityMailEmail" type="email" maxlength="254" autocomplete="off" placeholder="name@miyama-unitec.co.jp" required></label>
+            <button type="submit" class="btn btn-primary" id="qualityMailAdd">追加</button>
+          </form>
+          <div id="qualityMailList" hidden></div>
+          <p id="qualityMailStatus" role="status" aria-live="polite">配信先の編集には管理者ログインが必要です。</p>
         </div>
         <div id="masterLine" class="master-content" style="display:none;">
           <div class="master-add">
@@ -1818,15 +1843,16 @@
   </script>
   <script src="change-delivery-core.js?v=20261201-balanced-label"></script>
   <script src="change-label-export.js?v=20261201-balanced-label"></script>
+  <script src="change-quality-mail.js?v=20261208-1"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
-      getFirestore, collection, doc, getDoc, getDocs, addDoc, deleteDoc, updateDoc,
+      getFirestore, collection, doc, getDoc, getDocFromServer, getDocs, addDoc, deleteDoc, updateDoc,
       query, orderBy, onSnapshot, serverTimestamp, runTransaction
     } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
     import {
       getAuth, signInAnonymously, onAuthStateChanged,
-      setPersistence, browserLocalPersistence
+      setPersistence, browserLocalPersistence, inMemoryPersistence, GoogleAuthProvider, signInWithPopup, signOut
     } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
     import {
       getStorage, ref, uploadBytesResumable, getDownloadURL
@@ -1847,6 +1873,7 @@
     const auth = getAuth(app);
     const storage = getStorage(app);
     const WORKFLOW_APP_URL = 'https://miyama-kogyo.github.io/apps/changepoint.html';
+    const qualityMailSettings=window.ChangeQualityMail.create({firebaseConfig,initializeApp,getAuth,getFirestore,setPersistence,inMemoryPersistence,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,doc,getDocFromServer,runTransaction,serverTimestamp});
 
     let anomalyData = [];
     let changepointData = [];
@@ -2222,7 +2249,12 @@
         mainMenu.style.display = 'block';
         document.getElementById('signOutBtn').style.display = 'none';
         updateActorNameButton();
-        if (!appInitialized){ appInitialized = true; await initApp(); }
+        if (!appInitialized){
+          appInitialized = true; await initApp();
+          if(new URLSearchParams(location.search).get('settings')==='qualityMail'){
+            showScreen('master');document.querySelector('.master-tab[data-tab="qualityMail"]').click();
+          }
+        }
       } else {
         gate.style.display = 'flex';
         mainMenu.style.display = 'none';
@@ -3521,8 +3553,9 @@
         tab.addEventListener('click', () => {
           document.querySelectorAll('.master-tab').forEach(t => t.classList.remove('active'));
           tab.classList.add('active');
-          const targets = { department:'masterDepartment', distribution:'masterDistribution', line:'masterLine', checklist:'masterChecklist' };
+          const targets = { department:'masterDepartment', distribution:'masterDistribution', qualityMail:'masterQualityMail', line:'masterLine', checklist:'masterChecklist' };
           Object.entries(targets).forEach(([key,id]) => { document.getElementById(id).style.display = (tab.dataset.tab === key) ? 'block' : 'none'; });
+          if(tab.dataset.tab==='qualityMail')qualityMailSettings.show();
         });
       });
       document.getElementById('btnAddDept').addEventListener('click', async () => {

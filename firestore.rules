@@ -249,8 +249,20 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedBy == request.auth.uid;
     }
+    // Quality-check reminder recipients are editable only by verified mail admins.
+    match /unplannedQualityPrivate/{documentId} {
+      allow read: if documentId == 'settings' && isAdminEmail();
+      allow update: if documentId == 'settings' && isAdminEmail()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recipients', 'revision', 'updatedAt', 'updatedBy'])
+        && request.resource.data.recipients is list
+        && request.resource.data.recipients.size() <= 50
+        && request.resource.data.revision is int
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
     match /{collection}/{document=**} {
-      allow read, write: if collection != "anomalyNoticePrivate" && collection != "anomalyMorningPrivate" && canUseApp();
+      allow read, write: if collection != "anomalyNoticePrivate" && collection != "anomalyMorningPrivate" && collection != "unplannedQualityPrivate" && canUseApp();
     }
   }
 }

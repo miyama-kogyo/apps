@@ -371,6 +371,7 @@ function disableDailyOverdueReminders() {
 }
 
 function overdueReminderStage(item, day) {
+  if (typeof unplannedQualityReminderOwns === 'function' && unplannedQualityReminderOwns(item)) return '';
   if (!item || !(item.type === 'planned' || item.workflowManaged === true)) return '';
   if (item.type === 'sudden' && item.workflowKind !== 'unplanned_response_v2') return '';
   if (['completed','canceled'].includes(item.switchStatus) || ['completed','canceled'].includes(item.switchState) ||
