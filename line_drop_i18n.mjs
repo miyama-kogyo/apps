@@ -1,5 +1,8 @@
 // Japanese source labels are stable keys; product/master data is never translated.
 export const messages={
+  'ベストスコア':['Best loss cost','ต้นทุนสูญเสียต่ำสุด','Menor custo de perda'],
+  '該当なし':['No qualifying day','ไม่มีวันที่เข้าเกณฑ์','Nenhum dia elegível'],
+  'NK・NL比較':['Compare NK / NL','เปรียบเทียบ NK / NL','Comparar NK / NL'],
   '平均ロスコスト':['Average loss cost','ต้นทุนสูญเสียเฉลี่ย','Custo médio de perda'],
   '先週':['Last week','สัปดาห์ที่แล้ว','Semana passada'],
   '先月':['Last month','เดือนที่แล้ว','Mês passado'],

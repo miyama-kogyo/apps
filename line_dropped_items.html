@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=prior-loss-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=compare-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -38,10 +38,10 @@
     </section>
     <section id="view-history" class="view">
       <div class="section-heading"><div><p id="reportCaption" class="eyebrow"></p><h2>廃却品月次集計</h2></div><button id="refreshHistory" class="icon-button" aria-label="実績を再表示" title="実績を再表示"><i data-lucide="refresh-cw"></i></button></div>
-      <div class="history-filters"><label>対象月<select id="reportMonth" required></select></label><div class="segments" aria-label="集計単位"><button data-report-metric="quantity" aria-pressed="true">個数</button><button data-report-metric="cost" aria-pressed="false">金額（円）</button></div><div class="actions"><button id="exportReport" class="icon-button" title="CSV出力" aria-label="CSV出力"><i data-lucide="download"></i></button><button id="printReport" class="icon-button" title="印刷" aria-label="印刷"><i data-lucide="printer"></i></button></div></div>
+      <div class="history-filters"><label>対象月<select id="reportMonth" required></select></label><div class="segments" aria-label="集計単位"><button data-report-metric="quantity" aria-pressed="true">個数</button><button data-report-metric="cost" aria-pressed="false">金額（円）</button></div><button id="openCompare" class="button secondary" hidden><i data-lucide="chart-column-stacked"></i>NK・NL比較</button><div class="actions"><button id="exportReport" class="icon-button" title="CSV出力" aria-label="CSV出力"><i data-lucide="download"></i></button><button id="printReport" class="icon-button" title="印刷" aria-label="印刷"><i data-lucide="printer"></i></button></div></div>
       <div class="metrics"><div><span>廃却品数</span><strong id="historyQuantity">0個</strong></div><div><span>廃却金額</span><strong id="historyCost">¥0</strong></div><div><span>登録件数</span><strong id="historyRecords">0件</strong></div></div>
       <div class="trend-layout">
-        <aside class="prior-loss"><h3>平均ロスコスト</h3><dl>
+        <aside class="prior-loss"><h3>ベストスコア</h3><dl>
           <div><dt>先週</dt><dd id="priorWeekCost">--</dd><dd class="muted" id="priorWeekPeriod"></dd></div>
           <div><dt>先月</dt><dd id="priorMonthCost">--</dd><dd class="muted" id="priorMonthPeriod"></dd></div>
         </dl></aside>
@@ -72,5 +72,14 @@
     <p id="lineButtonDept"></p><fieldset id="lineButtonFields"><legend>表示するライン</legend><div id="lineButtonChoices"></div></fieldset>
     <p id="lineButtonError" class="error-text" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-close="lineButtonDialog">キャンセル</button><button id="saveLineButtons" class="button primary" type="submit"><i data-lucide="save"></i>保存</button></div>
   </form></dialog>
-  <script type="module" src="line_dropped_items.mjs?v=prior-loss-1"></script>
+  <dialog id="compareDialog" aria-labelledby="compareTitle">
+    <div class="dialog-head"><h2 id="compareTitle">NK・NL比較</h2><button class="icon-button" data-close="compareDialog" aria-label="閉じる"><i data-lucide="x"></i></button></div>
+    <div class="history-filters"><label>対象月<select id="compareMonth"></select></label><div class="segments"><button data-compare-metric="quantity" aria-pressed="true">個数</button><button data-compare-metric="cost" aria-pressed="false">金額（円）</button></div></div>
+    <p id="compareStatus" role="status"></p>
+    <div id="compareResult" hidden><div class="compare-charts">
+      <section><h3>NK <output id="compareNKTotal"></output></h3><div class="report-chart"><canvas id="compareNKChart"></canvas></div></section>
+      <section><h3>NL <output id="compareNLTotal"></output></h3><div class="report-chart"><canvas id="compareNLChart"></canvas></div></section>
+    </div><table class="compare-table"><thead><tr><th>整理No・品名</th><th>NK</th><th>NL</th><th>NK − NL</th></tr></thead><tbody id="compareRows"></tbody></table></div>
+  </dialog>
+  <script type="module" src="line_dropped_items.mjs?v=compare-1"></script>
 </body></html>

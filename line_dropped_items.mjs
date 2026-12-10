@@ -3,8 +3,8 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=prior-loss-1';
-import {monthRange,monthlyReport,reportCsv,priorLossAverages} from './line_scrap_report.mjs?v=prior-loss-1';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=compare-1';
+import {monthRange,monthlyReport,reportCsv,priorBestScores} from './line_scrap_report.mjs?v=compare-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
 const auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
@@ -171,10 +171,11 @@ async function submit(){
 }
 function renderToday(){const rows=state.events.filter(row=>row.dateKey===dateKey());$('todayCount').innerHTML=state.eventsReady?`${sumQuantity(rows)}<span>${t('個')}</span>`:'--';$('todayCost').textContent=state.eventsReady?money(sumCost(rows)):'--';}
 function renderHistory(){
-  const averages=state.eventsReady?priorLossAverages(state.events):null;
-  for(const [prefix,period] of [['priorWeek',averages?.week],['priorMonth',averages?.month]]){
-    $(prefix+'Cost').textContent=period?t('{amount}／日',{amount:money(period.averageSen)}):'--';
-    $(prefix+'Period').textContent=period?`${period.from} – ${period.to} · ${t('平日{n}日',{n:period.weekdays})}`:'';
+  $('openCompare').hidden=!(state.line?.department==='5G'&&['NK','NL'].includes(state.line.name));
+  const scores=state.eventsReady?priorBestScores(state.events):null;
+  for(const [prefix,period] of [['priorWeek',scores?.week],['priorMonth',scores?.month]]){
+    $(prefix+'Cost').textContent=period?(period.bestSen===null?t('該当なし'):money(period.bestSen)):'--';
+    $(prefix+'Period').textContent=period?.dates.join(', ')||'';
   }
   let range;
   try{range=monthRange($('reportMonth').value);}catch{currentReport=null;$('historyList').innerHTML=`<p class="empty">${t('対象月を選択してください')}</p>`;$('historyRanking').innerHTML='';$('monthlyTable').innerHTML='';monthlyChart?.destroy();monthlyChart=null;['historyQuantity','historyCost','historyRecords'].forEach(id=>$(id).textContent='--');$('exportReport').disabled=true;$('printReport').disabled=true;return;}
@@ -198,7 +199,57 @@ function renderMonthlyReport(){
   $('reportMeasure').textContent=t(cost?'金額（円）':'個数')+' / '+t('登録時の単価');
   const daily=cost?data.dailyCost:data.dailyQuantity;
   $('monthlyTable').innerHTML=`<table><thead><tr><th class="product-column">${t('整理No・品名')}</th><th>${t('種類')}</th><th>${t('単価（円／個）')}</th>${days.map(day=>`<th class="${day.weekend?'weekend':''}">${day.number}<small>${esc(day.weekday)}</small></th>`).join('')}<th class="total-column">${t('合計')}</th></tr></thead><tbody>${data.rows.map(row=>`<tr><th class="product-column"><span class="report-product">${row.photo?.url?`<img src="${esc(safeUrl(row.photo.url))}" alt="" loading="lazy">`:''}<span><strong>${esc(row.serialNo)}</strong><small>${esc(row.name)}</small></span></span></th><td>${row.kind==='assy'?'Assy':t('単品')}</td><td>${number(row.unitCostSen/100)}</td>${(cost?row.dailyCost:row.dailyQuantity).map((n,index)=>`<td class="${days[index].weekend?'weekend':''}${n?' nonzero':''}">${n?value(n):'<span class="zero">-</span>'}</td>`).join('')}<td class="total-column">${value(cost?row.costSen:row.quantity)}</td></tr>`).join('')}</tbody><tfoot><tr><th class="product-column">${t('合計')}</th><td></td><td></td>${daily.map(n=>`<td>${value(n)}</td>`).join('')}<td class="total-column">${value(cost?data.costSen:data.quantity)}</td></tr></tfoot></table>`;
-  if(window.Chart)monthlyChart=new window.Chart($('monthlyChart'),{type:'bar',data:{labels:days.map(day=>String(day.number)),datasets:[{label:t(cost?'廃却金額':'廃却品数'),data:daily.map(n=>cost?n/100:n),backgroundColor:days.map(day=>day.weekend?'#9cb1ac':'#307d6c'),borderRadius:3,maxBarThickness:30}]},options:{responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),plugins:{legend:{display:false}},scales:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:cost?{}:{precision:0}}}}});
+  const series=productSeries(data,cost);
+  monthlyChart=stackChart('monthlyChart',data.days,series,[...series.keys()],cost);
+}
+function productSeries(report,cost){
+  const groups=new Map();
+  for(const r of report.rows){
+    if(!r.quantity)continue;
+    if(!groups.has(r.serialNo))groups.set(r.serialNo,{name:r.name,values:Array(report.days).fill(0),total:0});
+    const g=groups.get(r.serialNo);
+    (cost?r.dailyCost:r.dailyQuantity).forEach((v,i)=>g.values[i]+=v);
+    g.total+=cost?r.costSen:r.quantity;
+  }
+  return groups;
+}
+const chartColors=['#247b74','#c9702c','#4278b5','#945785','#638341','#ac4c54','#638fa1','#ab822c','#4b5995','#7e6757','#34946e','#855ba6','#395b67','#c26189','#718136','#947948'];
+const chartColor=i=>chartColors[i]||`hsl(${i*137.5%360} 60% 39%)`;
+function stackChart(id,days,series,keys,cost,maximum){
+  if(!window.Chart)return null;
+  const datasets=keys.flatMap((key,i)=>{const g=series.get(key);return g?[{label:key+' '+g.name,data:g.values.map(v=>cost?v/100:v),backgroundColor:chartColor(i),maxBarThickness:28}]:[];});
+  return new window.Chart($(id),{type:'bar',data:{labels:Array.from({length:days},(_,i)=>i+1),datasets},options:{
+    responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),plugins:{legend:{display:id==='monthlyChart',labels:{boxWidth:9,font:{size:10}}}},
+    scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0}}}}});
+}
+const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null};
+function clearCompareCharts(){for(const chart of comparison.charts)chart?.destroy();comparison.charts=[];}
+function renderCompare(){
+  clearCompareCharts();
+  if(!comparison.rows)return;
+  try{
+    const cost=comparison.metric==='cost',format=cost?money:count;
+    const reports=comparison.ids.map(id=>monthlyReport(comparison.rows.filter(r=>r.catalogId===id),$('compareMonth').value));
+    const groups=reports.map(r=>productSeries(r,cost)),keys=[...new Set(groups.flatMap(g=>[...g.keys()]))].sort((a,b)=>a.localeCompare(b,locale(),{numeric:true}));
+    const max=Math.max(1,...reports.flatMap(r=>cost?r.dailyCost.map(v=>v/100):r.dailyQuantity));
+    $('compareResult').hidden=false;$('compareStatus').textContent=keys.length?'':t('この期間の登録はありません');
+    for(const [i,line] of ['NK','NL'].entries()){
+      $('compare'+line+'Total').textContent=format(cost?reports[i].costSen:reports[i].quantity);
+      comparison.charts.push(stackChart('compare'+line+'Chart',reports[i].days,groups[i],keys,cost,max));
+    }
+    $('compareRows').innerHTML=keys.map((k,i)=>{const [nk,nl]=groups.map(g=>g.get(k)),a=nk?.total||0,b=nl?.total||0;return `<tr><th><span class="compare-key" style="background:${chartColor(i)}"></span>${esc(k)}<small>${esc((nk||nl).name)}</small></th><td>${esc(format(a))}</td><td>${esc(format(b))}</td><td>${a>b?'+':''}${esc(format(a-b))}</td></tr>`;}).join('');
+  }catch(error){$('compareResult').hidden=true;$('compareStatus').textContent=report(error);}
+}
+function openComparison(){
+  const ids=['NK','NL'].map(name=>state.lines.find(l=>l.department==='5G'&&l.name===name)?.id);
+  if(ids.some(id=>!id)){toast('ラインを選択してください',true);return;}
+  $('compareMonth').innerHTML=$('reportMonth').innerHTML;$('compareMonth').value=$('reportMonth').value;
+  comparison.ids=ids;comparison.rows=null;comparison.metric=reportMetric;
+  document.querySelectorAll('[data-compare-metric]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.compareMetric===comparison.metric)));
+  $('compareResult').hidden=true;$('compareStatus').textContent=t('実績を読み込み中...');$('compareDialog').showModal();
+  comparison.stop=onSnapshot(query(collection(db,'lineDropEvents'),where('catalogId','in',ids)),snap=>{
+    if(!$('compareDialog').open)return;comparison.rows=snap.docs.map(d=>d.data());renderCompare();
+  },error=>{comparison.rows=null;clearCompareCharts();$('compareResult').hidden=true;$('compareStatus').textContent=report(error);});
 }
 function renderMonthOptions(){
   const selected=$('reportMonth').value||dateKey().slice(0,7),thisYear=new Date().getFullYear(),years=[Number(selected.slice(0,4)),...state.events.map(row=>Number(row.dateKey?.slice(0,4)))].filter(year=>Number.isInteger(year)&&year>=2000&&year<=2100),first=Math.min(thisYear-2,...years),last=Math.max(thisYear+1,...years),options=[];
@@ -323,6 +374,9 @@ function bind(){
   $('clearDraft').addEventListener('click',()=>{if(state.busy||state.pending||!confirm(t('選択中の数量をすべてクリアしますか？')))return;state.quantities={};persistDraft();renderGrid();updateSelection();});
   $('submit').addEventListener('click',submit);$('goMaster').addEventListener('click',()=>showView('master'));
   $('reportMonth').addEventListener('change',renderHistory);$('refreshHistory').addEventListener('click',renderHistory);
+  $('openCompare').addEventListener('click',openComparison);$('compareMonth').addEventListener('change',renderCompare);
+  $('compareDialog').addEventListener('close',()=>{comparison.stop?.();comparison.stop=null;comparison.rows=null;clearCompareCharts();});
+  document.querySelectorAll('[data-compare-metric]').forEach(b=>b.addEventListener('click',()=>{comparison.metric=b.dataset.compareMetric;document.querySelectorAll('[data-compare-metric]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));renderCompare();}));
   document.querySelectorAll('[data-report-metric]').forEach(button=>button.addEventListener('click',()=>{reportMetric=button.dataset.reportMetric;document.querySelectorAll('[data-report-metric]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));renderHistory();}));
   $('exportReport').addEventListener('click',exportReport);$('printReport').addEventListener('click',()=>{if(currentReport&&state.eventsReady)window.print();});
   $('newProduct').addEventListener('click',()=>openProduct());$('masterList').addEventListener('click',event=>{const button=event.target.closest('[data-edit]');if(button)openProduct(button.dataset.edit);});

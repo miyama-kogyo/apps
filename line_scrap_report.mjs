@@ -1,18 +1,17 @@
 import {serialKey,unitCost,dateKey} from './line_drop_core.mjs?v=touch-2';
 
-export function priorLossAverages(events,today=new Date()){
+export function priorBestScores(events,today=new Date()){
   const at=offset=>new Date(today.getFullYear(),today.getMonth(),today.getDate()+offset);
   const mondayOffset=-((today.getDay()+6)%7);
   const summarize=(start,end)=>{
-    const from=dateKey(start),to=dateKey(end);
-    let weekdays=0,costSen=0;
-    for(const d=new Date(start);d<=end;d.setDate(d.getDate()+1)){
-      if(d.getDay()!==0&&d.getDay()!==6)weekdays++;
-    }
+    const from=dateKey(start),to=dateKey(end),totals=new Map();
     for(const row of events){
-      if(row.recordType==='scrap'&&row.dateKey>=from&&row.dateKey<=to)costSen+=row.quantity*row.unitCostSen;
+      if(row.recordType!=='scrap'||!(row.dateKey>=from&&row.dateKey<=to))continue;
+      const day=new Date(row.dateKey+'T00:00:00Z').getUTCDay();
+      if(day>=1&&day<=5)totals.set(row.dateKey,(totals.get(row.dateKey)||0)+row.quantity*row.unitCostSen);
     }
-    return {from,to,weekdays,averageSen:Math.round(costSen/weekdays)};
+    const bestSen=totals.size?Math.min(...totals.values()):null;
+    return {from,to,bestSen,dates:[...totals.keys()].filter(d=>totals.get(d)===bestSen).sort()};
   };
   return {week:summarize(at(mondayOffset-7),at(mondayOffset-1)),
     month:summarize(new Date(today.getFullYear(),today.getMonth()-1,1),new Date(today.getFullYear(),today.getMonth(),0))};
