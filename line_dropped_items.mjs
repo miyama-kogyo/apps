@@ -215,14 +215,31 @@ function productSeries(report,cost){
 }
 const chartColors=['#247b74','#c9702c','#4278b5','#945785','#638341','#ac4c54','#638fa1','#ab822c','#4b5995','#7e6757','#34946e','#855ba6','#395b67','#c26189','#718136','#947948'];
 const chartColor=i=>chartColors[i]||`hsl(${i*137.5%360} 60% 39%)`;
+// Keep frequently compared parts visually distinct even when a month has fewer products.
+const comparisonPalette=new Map(['7641','6342','5796','6367','7642','6341','6340','7640','7068','6322','6339','7074','7067','6338','5874','7643','6343','7639','7069'].map((key,i)=>[key,chartColor(i)]));
+function productColor(key){
+  if(comparisonPalette.has(key))return comparisonPalette.get(key);
+  let hash=2166136261;for(const c of key)hash=Math.imul(hash^c.codePointAt(0),16777619)>>>0;
+  return `hsl(${hash%360} ${50+(hash>>>9)%20}% ${34+(hash>>>16)%16}%)`;
+}
 function stackChart(id,days,series,keys,cost,maximum){
   if(!window.Chart)return null;
-  const datasets=keys.flatMap((key,i)=>{const g=series.get(key);return g?[{label:key+' '+g.name,data:g.values.map(v=>cost?v/100:v),backgroundColor:chartColor(i),maxBarThickness:28}]:[];});
+  const comparing=id!=='monthlyChart';
+  const datasets=keys.flatMap((key,i)=>{const g=series.get(key);return g?[{productKey:key,label:key+' '+g.name,data:g.values.map(v=>cost?v/100:v),backgroundColor:comparing?productColor(key):chartColor(i),maxBarThickness:28}]:[];});
+  const tooltip=comparing?{mode:'index',intersect:false,filter:item=>item.parsed.y!==0,callbacks:{
+    label:item=>item.dataset.label+': '+(cost?money(Math.round(item.parsed.y*100)):count(item.parsed.y)),
+    footer:items=>{const total=items.reduce((n,i)=>n+(cost?Math.round(i.parsed.y*100):i.parsed.y),0);return t('合計')+': '+(cost?money(total):count(total));}
+  }}:{};
   return new window.Chart($(id),{type:'bar',data:{labels:Array.from({length:days},(_,i)=>i+1),datasets},options:{
-    responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),plugins:{legend:{display:id==='monthlyChart',labels:{boxWidth:9,font:{size:10}}}},
-    scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0}}}}});
+    responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),plugins:{tooltip,legend:{display:!comparing,labels:{boxWidth:9,font:{size:10}}}},
+    scales:{x:{stacked:true,grid:{display:false},ticks:comparing?{maxTicksLimit:12,maxRotation:0}:{}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0},title:{display:comparing,text:t(cost?'金額（円）':'個数')}}}}});
 }
-const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null};
+const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null,focus:null};
+function applyCompareFocus(){
+  for(const btn of $('compareLegend').querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.dataset.key===comparison.focus));
+  for(const row of $('compareRows').rows)row.classList.toggle('is-selected',row.dataset.key===comparison.focus);
+  for(const chart of comparison.charts){if(!chart)continue;for(const ds of chart.data.datasets)ds.backgroundColor=comparison.focus!==null&&ds.productKey!==comparison.focus?'#d3dada':productColor(ds.productKey);chart.update('none');}
+}
 function clearCompareCharts(){for(const chart of comparison.charts)chart?.destroy();comparison.charts=[];}
 function renderCompare(){
   clearCompareCharts();
@@ -237,14 +254,18 @@ function renderCompare(){
       $('compare'+line+'Total').textContent=format(cost?reports[i].costSen:reports[i].quantity);
       comparison.charts.push(stackChart('compare'+line+'Chart',reports[i].days,groups[i],keys,cost,max));
     }
-    $('compareRows').innerHTML=keys.map((k,i)=>{const [nk,nl]=groups.map(g=>g.get(k)),a=nk?.total||0,b=nl?.total||0;return `<tr><th><span class="compare-key" style="background:${chartColor(i)}"></span>${esc(k)}<small>${esc((nk||nl).name)}</small></th><td>${esc(format(a))}</td><td>${esc(format(b))}</td><td>${a>b?'+':''}${esc(format(a-b))}</td></tr>`;}).join('');
+    if(!keys.includes(comparison.focus))comparison.focus=null;
+    const swatch=k=>`<span class="compare-key" aria-hidden="true" style="background:${productColor(k)}"></span>`;
+    $('compareLegend').innerHTML=keys.map(k=>`<button type="button" data-key="${esc(k)}" aria-pressed="false">${swatch(k)}<strong>${esc(k)}</strong> ${esc((groups[0].get(k)||groups[1].get(k)).name)}</button>`).join('');
+    $('compareRows').innerHTML=keys.map(k=>{const [nk,nl]=groups.map(g=>g.get(k)),a=nk?.total||0,b=nl?.total||0;return `<tr data-key="${esc(k)}"><th>${swatch(k)}${esc(k)}<small>${esc((nk||nl).name)}</small></th><td>${esc(format(a))}</td><td>${esc(format(b))}</td><td>${a>b?'+':''}${esc(format(a-b))}</td></tr>`;}).join('');
+    if(comparison.focus!==null)applyCompareFocus();
   }catch(error){$('compareResult').hidden=true;$('compareStatus').textContent=report(error);}
 }
 function openComparison(){
   const ids=['NK','NL'].map(name=>state.lines.find(l=>l.department==='5G'&&l.name===name)?.id);
   if(ids.some(id=>!id)){toast('ラインを選択してください',true);return;}
   $('compareMonth').innerHTML=$('reportMonth').innerHTML;$('compareMonth').value=$('reportMonth').value;
-  comparison.ids=ids;comparison.rows=null;comparison.metric=reportMetric;
+  comparison.ids=ids;comparison.rows=null;comparison.metric=reportMetric;comparison.focus=null;
   document.querySelectorAll('[data-compare-metric]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.compareMetric===comparison.metric)));
   $('compareResult').hidden=true;$('compareStatus').textContent=t('実績を読み込み中...');$('compareDialog').showModal();
   comparison.stop=onSnapshot(query(collection(db,'lineDropEvents'),where('catalogId','in',ids)),snap=>{
@@ -375,6 +396,7 @@ function bind(){
   $('submit').addEventListener('click',submit);$('goMaster').addEventListener('click',()=>showView('master'));
   $('reportMonth').addEventListener('change',renderHistory);$('refreshHistory').addEventListener('click',renderHistory);
   $('openCompare').addEventListener('click',openComparison);$('compareMonth').addEventListener('change',renderCompare);
+  $('compareLegend').addEventListener('click',event=>{const btn=event.target.closest('button[data-key]');if(!btn)return;comparison.focus=comparison.focus===btn.dataset.key?null:btn.dataset.key;applyCompareFocus();});
   $('compareDialog').addEventListener('close',()=>{comparison.stop?.();comparison.stop=null;comparison.rows=null;clearCompareCharts();});
   document.querySelectorAll('[data-compare-metric]').forEach(b=>b.addEventListener('click',()=>{comparison.metric=b.dataset.compareMetric;document.querySelectorAll('[data-compare-metric]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));renderCompare();}));
   document.querySelectorAll('[data-report-metric]').forEach(button=>button.addEventListener('click',()=>{reportMetric=button.dataset.reportMetric;document.querySelectorAll('[data-report-metric]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));renderHistory();}));

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=compare-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=compare-key-2">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -79,7 +79,7 @@
     <div id="compareResult" hidden><div class="compare-charts">
       <section><h3>NK <output id="compareNKTotal"></output></h3><div class="report-chart"><canvas id="compareNKChart"></canvas></div></section>
       <section><h3>NL <output id="compareNLTotal"></output></h3><div class="report-chart"><canvas id="compareNLChart"></canvas></div></section>
-    </div><table class="compare-table"><thead><tr><th>整理No・品名</th><th>NK</th><th>NL</th><th>NK − NL</th></tr></thead><tbody id="compareRows"></tbody></table></div>
+    </div><div id="compareLegend" role="group" aria-label="NK / NL"></div><table class="compare-table"><thead><tr><th>整理No・品名</th><th>NK</th><th>NL</th><th>NK − NL</th></tr></thead><tbody id="compareRows"></tbody></table></div>
   </dialog>
-  <script type="module" src="line_dropped_items.mjs?v=compare-1"></script>
+  <script type="module" src="line_dropped_items.mjs?v=compare-key-2"></script>
 </body></html>
