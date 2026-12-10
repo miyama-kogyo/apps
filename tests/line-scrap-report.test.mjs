@@ -1,7 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {monthRange,monthlyReport,reportCsv,priorBestScores} from '../line_scrap_report.mjs';
+import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale} from '../line_scrap_report.mjs';
 const event=(dateKey,quantity,unitCostSen,extra={})=>({serialNo:'6342',productName:'Part',kind:'part',recordType:'scrap',dateKey,quantity,unitCostSen,...extra});
+test('heat scale uses positive cells across the whole table, independently per metric',()=>{
+  const report={rows:[{dailyQuantity:[0,2],dailyCost:[0,900]},{dailyQuantity:[6,10],dailyCost:[500,100]}]};
+  const qty=reportHeatScale(report,false),cost=reportHeatScale(report,true);
+  assert.deepEqual([qty.min,qty.max,qty.level(0),qty.level(2),qty.level(6),qty.level(10)],[2,10,null,0,2,4]);
+  assert.deepEqual([cost.min,cost.max,cost.level(900),cost.level(500),cost.level(100)],[100,900,4,2,0]);
+  assert.equal(reportHeatScale({rows:[{dailyCost:[0,55,55]}]},true).level(55),0);
+  assert.equal(reportHeatScale({rows:[]},false).max,0);
+});
 test('best registered weekday sums the entire day, keeps ties, excludes weekends and non-scrap',()=>{
   const rows=[event('2025-12-01',1,12),event('2025-12-29',2,125),event('2025-12-29',1,50),event('2025-12-30',1,300),event('2026-01-03',1,0),event('2026-01-05',1,0),event('2025-12-31',1,0,{recordType:'drop'})];
   assert.deepEqual(priorBestScores(rows,new Date(2026,0,5)),{

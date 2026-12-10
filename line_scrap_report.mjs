@@ -42,6 +42,14 @@ export function monthlyReport(events,month,products=[]){
   return {...range,rows:[...rows.values()].sort((a,b)=>a.serialNo.localeCompare(b.serialNo,'ja',{numeric:true})||a.unitCostSen-b.unitCostSen),dailyQuantity,dailyCost,quantity:dailyQuantity.reduce((a,b)=>a+b,0),costSen:dailyCost.reduce((a,b)=>a+b,0)};
 }
 
+export function reportHeatScale(report,cost){
+  let min=Infinity,max=0;
+  for(const row of report.rows)for(const n of cost?row.dailyCost:row.dailyQuantity){
+    if(n>0){min=Math.min(min,n);max=Math.max(max,n);}
+  }
+  return {min:max?min:0,max,level:n=>!n?null:min===max?0:Math.round(4*(n-min)/(max-min))};
+}
+
 export function reportCsv(report,metric,labels){
   const cost=metric==='cost';
   const header=[labels.serial,labels.name,labels.type,labels.price,...Array.from({length:report.days},(_,i)=>i+1),labels.total];
