@@ -460,6 +460,11 @@
       .product-history-controls input,.product-history-controls select{padding:5px}
       #serialPreviewPhotos img{max-height:95px}
     }
+    #page-scrap .scrap-totals{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin:16px 0}
+    .scrap-totals output{display:block;font-size:1.6rem;font-weight:750;font-variant-numeric:tabular-nums}
+    .scrap-scroll{overflow:auto}.scrap-table{width:100%;border-collapse:collapse;font-size:.9rem}.scrap-table th,.scrap-table td{text-align:left;padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}.scrap-table th{background:#edf0f1}.scrap-table :is(th,td):nth-last-child(-n+3){text-align:right;font-variant-numeric:tabular-nums}
+    .scrap-pages{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:10px}.scrap-pages[hidden]{display:none}
+    @media(max-width:760px){.main-nav{display:flex;overflow-x:auto}.main-nav .nav-btn{flex:1 0 auto;padding-inline:9px}}
   </style>
 </head>
 <body>
@@ -477,6 +482,7 @@
         <button class="nav-btn active" data-page="entry"><i data-lucide="square-pen"></i>入力</button>
         <button class="nav-btn" data-page="dashboard"><i data-lucide="layout-dashboard"></i>ダッシュボード</button>
         <button class="nav-btn" data-page="analysis"><i data-lucide="chart-no-axes-combined"></i>分析</button>
+        <button class="nav-btn" data-page="scrap"><i data-lucide="clipboard-list"></i>廃却実績</button>
         <button class="nav-btn" data-page="products"><i data-lucide="image"></i>製品マスター</button>
       </nav>
       <div class="header-actions">
@@ -655,6 +661,20 @@
         <div class="ranking-list" id="serialRanking"></div>
       </section>
     </section>
+    <section class="page" id="page-scrap">
+      <div class="page-heading"><h2>ライン廃却実績</h2></div>
+      <div class="panel filters">
+        <div class="field"><label for="scrapMonth">対象月</label><input id="scrapMonth" type="month"></div>
+        <div class="field"><label for="scrapDept">部署</label><select id="scrapDept"><option value="">すべての部署</option></select></div>
+        <div class="field"><label for="scrapLine">ライン</label><select id="scrapLine"><option value="">すべてのライン</option></select></div>
+      </div>
+      <p id="scrapState" role="status"></p>
+      <div id="scrapResults" hidden>
+        <div class="scrap-totals"><div>廃却数<output id="scrapCount"></output></div><div>ロスコスト<output id="scrapLoss"></output></div></div>
+        <div class="scrap-scroll"><table class="scrap-table"><thead><tr><th>日付</th><th>部署</th><th>ライン</th><th>整理No</th><th>品名</th><th>廃却数</th><th>登録時単価</th><th>ロスコスト</th></tr></thead><tbody id="scrapList"></tbody></table></div>
+        <div class="scrap-pages" id="scrapPages"><button class="icon-btn" id="scrapPrev" aria-label="前のページ"><i data-lucide="chevron-left"></i></button><span id="scrapPageNumber"></span><button class="icon-btn" id="scrapNext" aria-label="次のページ"><i data-lucide="chevron-right"></i></button></div>
+      </div>
+    </section>
     <section class="page" id="page-products">
       <div class="page-heading"><div><h2>製品マスター（写真・原価）</h2><p>全部署共通</p></div></div>
       <section class="cost-master-section" id="costMasterSection">
@@ -801,7 +821,7 @@
     import { getAuth, signInAnonymously, setPersistence, browserLocalPersistence } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js';
     import {
       getFirestore, collection, addDoc, deleteDoc, doc, getDocs, onSnapshot, updateDoc,
-      serverTimestamp, Timestamp, runTransaction
+      serverTimestamp, Timestamp, runTransaction, query, where
     } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
     import {
       getStorage, ref as storageRef, uploadBytesResumable, getDownloadURL, deleteObject
@@ -882,7 +902,7 @@
         renderDashboardDepartmentPicker();
         renderInputQr();
         const requestedScreen = new URLSearchParams(location.search).get('screen');
-        if(['entry','dashboard','analysis','products'].includes(requestedScreen)) showPage(requestedScreen);
+        if(['entry','dashboard','analysis','products','scrap'].includes(requestedScreen)) showPage(requestedScreen);
         const requestedProduct=new URLSearchParams(location.search).get('product');
         if(requestedScreen==='products' && requestedProduct) openProductRegistration(requestedProduct);
         $('comparisonDate').max = localDateKey(new Date());
@@ -931,6 +951,11 @@
     }
 
     function bindEvents(){
+      $('scrapMonth').value=localDateKey(new Date()).slice(0,7);
+      $('scrapMonth').addEventListener('change',subscribeScrapReport);
+      for(const id of ['scrapDept','scrapLine'])$(id).addEventListener('change',()=>{scrapPage=0;renderScrapReport();});
+      $('scrapPrev').addEventListener('click',()=>{scrapPage--;renderScrapReport();});
+      $('scrapNext').addEventListener('click',()=>{scrapPage++;renderScrapReport();});
       document.querySelectorAll('[data-preview-page]').forEach(button=>button.addEventListener('click',()=>{const [kind,step]=button.dataset.previewPage.split(':');if(!previewPages)return;previewPages[kind+'Page']+=Number(step);renderPreviewPages();}));
       ['historyFrom','historyTo','historyScope','historyMeasure'].forEach(id=>$(id).addEventListener('change',renderProductHistory));
       $('historyAll').addEventListener('click',()=>{
@@ -1075,6 +1100,33 @@
       }
     }
 
+    let stopScrap=null,scrapRows=[],scrapPage=0,scrapVersion=0;
+    const scrapYen=new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:2});
+    function stopScrapReport(){scrapVersion++;stopScrap?.();stopScrap=null;scrapRows=[];}
+    function subscribeScrapReport(){
+      stopScrapReport();scrapPage=0;$('scrapResults').hidden=true;$('scrapDept').disabled=$('scrapLine').disabled=true;
+      const month=$('scrapMonth').value,version=scrapVersion;
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){$('scrapState').textContent='対象月を選択してください';return;}
+      $('scrapState').textContent='廃却実績を読み込み中…';
+      const source=query(collection(db,'lineDropEvents'),where('dateKey','>=',month+'-01'),where('dateKey','<=',month+'-31'));
+      stopScrap=onSnapshot(source,snap=>{if(version!==scrapVersion)return;
+        scrapRows=snap.docs.map(d=>d.data()).filter(r=>r.recordType==='scrap').sort((a,b)=>b.dateKey.localeCompare(a.dateKey)||String(a.lineName).localeCompare(String(b.lineName),'ja'));
+        $('scrapDept').disabled=$('scrapLine').disabled=false;renderScrapReport();
+      },()=>{if(version!==scrapVersion)return;$('scrapDept').disabled=$('scrapLine').disabled=true;$('scrapResults').hidden=true;$('scrapState').textContent='廃却実績を読み込めません。接続を確認して画面を開き直してください。';});
+    }
+    function renderScrapReport(){
+      if(!stopScrap)return;
+      const opts=(id,all,values)=>{const el=$(id),prev=el.value;el.innerHTML='<option value="">'+all+'</option>'+[...new Set(values.filter(Boolean))].sort().map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');if([...el.options].some(o=>o.value===prev))el.value=prev;return el.value;};
+      const dept=opts('scrapDept','すべての部署',scrapRows.map(r=>r.department)),byDept=scrapRows.filter(r=>!dept||r.department===dept);
+      const line=opts('scrapLine','すべてのライン',byDept.map(r=>r.lineName)),rows=byDept.filter(r=>!line||r.lineName===line);
+      const yen=n=>scrapYen.format(n/100),pages=Math.ceil(rows.length/50);
+      scrapPage=Math.max(0,Math.min(scrapPage,pages-1));
+      $('scrapCount').textContent=rows.reduce((s,r)=>s+r.quantity,0).toLocaleString('ja-JP')+'個';
+      $('scrapLoss').textContent=yen(rows.reduce((s,r)=>s+r.quantity*r.unitCostSen,0));
+      $('scrapList').innerHTML=rows.slice(scrapPage*50,scrapPage*50+50).map(r=>`<tr>${[r.dateKey,r.department,r.lineName,r.serialNo,r.productName,r.quantity,yen(r.unitCostSen),yen(r.quantity*r.unitCostSen)].map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`).join('');
+      $('scrapPages').hidden=pages<2;$('scrapPageNumber').textContent=(scrapPage+1)+' / '+pages;$('scrapPrev').disabled=scrapPage===0;$('scrapNext').disabled=scrapPage+1>=pages;
+      $('scrapState').textContent=rows.length?'':'該当する廃却実績はありません';$('scrapResults').hidden=false;
+    }
     function showPage(page){
       closeSerialPreview();
       state.activePage = page;
@@ -1084,6 +1136,7 @@
       if(page === 'dashboard') renderDashboard();
       if(page === 'analysis') renderAnalysis();
       if(page === 'products') renderProductMasters();
+      if(page === 'scrap')subscribeScrapReport();else stopScrapReport();
       refreshIcons();
     }
 
