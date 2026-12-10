@@ -4,7 +4,7 @@ export const messages={
   '多い':['High','มาก','Alto'],
   '先週ベスト':['Last week’s best','ค่าต่ำสุดสัปดาห์ที่แล้ว','Melhor da semana passada'],
   '先月ベスト':['Last month’s best','ค่าต่ำสุดเดือนที่แล้ว','Melhor do mês passado'],
-  'ベストスコア':['Best loss cost','ต้นทุนสูญเสียต่ำสุด','Menor custo de perda'],
+  '期間ベスト':['Period best','ต่ำสุดในรอบระยะเวลา','Melhor do período'],
   '該当なし':['No qualifying day','ไม่มีวันที่เข้าเกณฑ์','Nenhum dia elegível'],
   'NK・NL比較':['Compare NK / NL','เปรียบเทียบ NK / NL','Comparar NK / NL'],
   '平均ロスコスト':['Average loss cost','ต้นทุนสูญเสียเฉลี่ย','Custo médio de perda'],

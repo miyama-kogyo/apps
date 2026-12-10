@@ -41,7 +41,7 @@
       <div class="history-filters"><label>対象月<select id="reportMonth" required></select></label><div class="segments" aria-label="集計単位"><button data-report-metric="quantity" aria-pressed="true">個数</button><button data-report-metric="cost" aria-pressed="false">金額（円）</button></div><button id="openCompare" class="button secondary" hidden><i data-lucide="chart-column-stacked"></i>NK・NL比較</button><div class="actions"><button id="exportReport" class="icon-button" title="CSV出力" aria-label="CSV出力"><i data-lucide="download"></i></button><button id="printReport" class="icon-button" title="印刷" aria-label="印刷"><i data-lucide="printer"></i></button></div></div>
       <div class="metrics"><div><span>廃却品数</span><strong id="historyQuantity">0個</strong></div><div><span>廃却金額</span><strong id="historyCost">¥0</strong></div><div><span>登録件数</span><strong id="historyRecords">0件</strong></div></div>
       <div class="trend-layout">
-        <aside class="prior-loss"><h3>ベストスコア</h3><dl>
+        <aside class="prior-loss"><h3>期間ベスト</h3><dl>
           <div><dt>先週</dt><dd id="priorWeekCost">--</dd><dd class="muted" id="priorWeekPeriod"></dd></div>
           <div><dt>先月</dt><dd id="priorMonthCost">--</dd><dd class="muted" id="priorMonthPeriod"></dd></div>
         </dl></aside>
@@ -81,5 +81,5 @@
       <section><h3>NL <output id="compareNLTotal"></output></h3><div class="report-chart"><canvas id="compareNLChart" aria-describedby="compareNLGuides"></canvas></div><div id="compareNLGuides" class="best-guides"></div></section>
     </div><div id="compareLegend" role="group" aria-label="NK / NL"></div><div id="compareHeatKey" class="heat-key"></div><table class="compare-table" aria-describedby="compareHeatKey"><thead><tr><th>整理No・品名</th><th>NK</th><th>NL</th><th>NK − NL</th></tr></thead><tbody id="compareRows"></tbody></table></div>
   </dialog>
-  <script type="module" src="line_dropped_items.mjs?v=compare-heat-1"></script>
+  <script type="module" src="line_dropped_items.mjs?v=period-best-1"></script>
 </body></html>
