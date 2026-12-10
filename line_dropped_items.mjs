@@ -70,7 +70,7 @@ function restoreDraft(){
   catch{toast('一時保存データを読み込めませんでした',true);}
 }
 function setBusy(busy){state.busy=busy;document.querySelectorAll('#department,#line,#language,.tab,#newProduct,#copyMaster,#clearDraft').forEach(el=>el.disabled=busy);$('newProduct').disabled=busy||!state.ready;$('copyMaster').disabled=busy||!state.ready||!products().length;$('productFields').disabled=busy;$('saveProduct').disabled=busy||state.photoLoading;$('confirmCopy').disabled=busy;renderShortcuts();renderGrid();updateSelection();}
-function showView(view){if(state.busy)return;state.view=view;document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id===`view-${view}`));document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.view===view));if(view==='history')renderHistory();if(view==='master')renderMaster();}
+function showView(view){if(state.busy)return;state.view=view;$('kindFilters').hidden=view!=='entry';document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id===`view-${view}`));document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.view===view));if(view==='history')renderHistory();if(view==='master')renderMaster();}
 function renderLineOptions(preferred){
   watchShortcuts();
   const candidates=state.lines.filter(line=>line.department===$('department').value);
@@ -78,17 +78,22 @@ function renderLineOptions(preferred){
   if(candidates.some(line=>line.id===preferred))$('line').value=preferred;
 }
 function selectLine(){
+  const scrollBefore=lineSelectorAboveViewport?window.scrollY:0;
+  const grid=$('productGrid');
+  if(state.view==='entry'&&lineSelectorAboveViewport)grid.style.minHeight=grid.offsetHeight+'px';
   state.stopCatalog?.();state.stopEvents?.();state.selectionToken++;
   state.line=state.lines.find(line=>line.id===$('line').value)||null;state.catalogReady=false;state.ready=false;state.catalog=null;state.events=[];state.eventsReady=false;state.quantities={};state.pending=null;
-  banner();if(!state.line){renderAll();return;}
+  banner();if(!state.line){grid.style.minHeight='';renderAll();return;}
   restoreDraft();localStorage.setItem('miyama.line-drop.line',state.line.id);
   const url=new URL(location.href);url.searchParams.set('line',state.line.id);history.replaceState(null,'',url);
   const token=state.selectionToken;
   state.stopCatalog=onSnapshot(doc(db,'lineDropCatalogs',state.line.id),snap=>{
     if(token!==state.selectionToken)return;
+    grid.style.minHeight='';
     try{const data=snap.exists()?snap.data():null;if(data)validateProducts(data.products);state.catalog=data;state.catalogReady=true;refreshReady();if(state.ready)banner();renderAll();}
     catch(error){state.catalogReady=false;refreshReady();banner(t('マスターに不整合があります。{detail}',{detail:report(error)}));renderAll();}
-  },error=>{state.catalogReady=false;refreshReady();banner(report(error));renderAll();});
+    if(scrollBefore&&window.scrollY<scrollBefore)window.scrollTo(0,Math.min(scrollBefore,$('controlDock').offsetTop));
+  },error=>{if(token!==state.selectionToken)return;grid.style.minHeight='';state.catalogReady=false;refreshReady();banner(report(error));renderAll();});
   state.stopEvents=onSnapshot(query(collection(db,'lineDropEvents'),where('catalogId','==',state.line.id)),snap=>{
     if(token!==state.selectionToken)return;
     state.events=snap.docs.map(item=>({id:item.id,...item.data()})).filter(item=>item.recordType==='scrap');state.eventsReady=true;renderMonthOptions();renderToday();renderHistory();
@@ -294,6 +299,7 @@ async function copyCatalog(event){
   catch(error){$('copyError').textContent=report(error);}finally{setBusy(false);}
 }
 function bind(){
+  new ResizeObserver(()=>document.documentElement.style.setProperty('--dock-height',$('controlDock').offsetHeight+'px')).observe($('controlDock'));
   new IntersectionObserver(([entry])=>{
     lineSelectorAboveViewport=!entry.isIntersecting&&entry.boundingClientRect.bottom<=0;
     renderPinnedLine();

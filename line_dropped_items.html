@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=pinned-line-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=sticky-controls-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -20,13 +20,18 @@
     <nav aria-label="画面"><button class="tab active" data-view="entry"><i data-lucide="hand"></i>入力</button><button class="tab" data-view="history"><i data-lucide="chart-no-axes-combined"></i>実績</button><button class="tab" data-view="master"><i data-lucide="settings-2"></i>マスター</button></nav>
     <div class="language-control"><i data-lucide="languages"></i><select id="language" aria-label="表示言語"><option value="ja">日本語</option><option value="th">ไทย</option><option value="pt">Português</option><option value="en">English</option></select></div>
   </header>
-  <div id="pinnedLine" class="pinned-line" hidden><span>生産ライン</span><strong id="pinnedLineName"></strong></div>
   <div id="errorBanner" class="error-banner" role="alert" hidden></div>
   <main>
-    <div id="lineButtons" role="group" aria-label="ライン切替" hidden></div>
+    <div id="controlDock">
+      <div id="pinnedLine" class="pinned-line" hidden><span>生産ライン</span><strong id="pinnedLineName"></strong></div>
+      <div class="dock-controls">
+        <div id="lineButtons" role="group" aria-label="ライン切替" hidden></div>
+        <div class="segments" id="kindFilters" role="group" aria-label="製品の種類"><button data-kind="all" aria-pressed="true">すべて</button><button data-kind="part" aria-pressed="false">単品</button><button data-kind="assy" aria-pressed="false">Assy</button></div>
+      </div>
+    </div>
     <section id="view-entry" class="view active">
       <div class="section-heading"><div><p class="eyebrow" id="lineCaption">ライン未選択</p><h2>製品を選択</h2></div><div class="today-mini"><span>本日の記録</span><strong id="todayCount">0<span>個</span></strong><span id="todayCost">¥0</span></div></div>
-      <div class="search-row"><div class="search"><i data-lucide="search"></i><input id="entrySearch" type="search" placeholder="整理No・品名" aria-label="製品を検索"></div><div class="segments" aria-label="製品の種類"><button data-kind="all" aria-pressed="true">すべて</button><button data-kind="part" aria-pressed="false">単品</button><button data-kind="assy" aria-pressed="false">Assy</button></div></div>
+      <div class="search-row"><div class="search"><i data-lucide="search"></i><input id="entrySearch" type="search" placeholder="整理No・品名" aria-label="製品を検索"></div></div>
       <div class="entry-layout"><div><div id="productGrid" class="product-grid"></div><div id="catalogEmpty" class="empty" hidden><i data-lucide="package-open"></i><h3>対象品が登録されていません</h3><button class="button secondary" id="goMaster"><i data-lucide="plus"></i>マスター登録</button></div></div>
         <aside class="selection" aria-label="今回の登録内容"><div class="selection-head"><h3><i data-lucide="clipboard-list"></i>今回の記録</h3><button id="clearDraft" class="icon-button" title="選択をクリア" aria-label="選択をクリア"><i data-lucide="trash-2"></i></button></div><div id="selectedList"></div><div class="selection-total"><span>登録待ち合計</span><strong id="draftTotal">0個</strong><span id="draftCost">¥0</span></div><p id="pendingNotice" class="warning" hidden>送信状況を確認中です。再試行しても重複登録されません。</p><button id="submit" class="button primary submit" disabled><i data-lucide="check"></i><span>登録する</span></button></aside>
       </div>
@@ -61,5 +66,5 @@
     <p id="lineButtonDept"></p><fieldset id="lineButtonFields"><legend>表示するライン</legend><div id="lineButtonChoices"></div></fieldset>
     <p id="lineButtonError" class="error-text" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-close="lineButtonDialog">キャンセル</button><button id="saveLineButtons" class="button primary" type="submit"><i data-lucide="save"></i>保存</button></div>
   </form></dialog>
-  <script type="module" src="line_dropped_items.mjs?v=pinned-line-1"></script>
+  <script type="module" src="line_dropped_items.mjs?v=sticky-controls-1"></script>
 </body></html>

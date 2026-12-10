@@ -55,6 +55,16 @@ const repo=path.resolve(__dirname,'..');
    await p.setViewportSize({width,height:410});await p.evaluate(()=>window.scrollTo(0,300));
    await p.locator('#pinnedLine').waitFor();assert.equal(await p.innerText('#pinnedLineName'),'4G / ライン1');
    assert.equal((await p.locator('#pinnedLine').boundingBox()).y,0);
+   for(const selector of ['[data-switch-line]','[data-kind]']){
+     const box=await p.locator(selector).first().boundingBox();assert(box.y>=0&&box.y+box.height<410);
+   }
+   const tapInPlace=async locator=>{const box=await locator.boundingBox();assert(box&&box.y>=0&&box.y+box.height<=410);await p.mouse.click(box.x+box.width/2,box.y+box.height/2);};
+   await tapInPlace(p.locator('[data-kind="assy"]'));assert.equal(await p.locator('[data-tap]').count(),1);
+   await tapInPlace(p.locator('[data-switch-line]').nth(1));await p.waitForFunction(()=>test.state.ready);
+   assert.equal(await p.innerText('#pinnedLineName'),'4G / ライン2');assert(await p.evaluate(()=>scrollY>0));
+   await p.locator('[data-switch-line]').first().click();await p.waitForFunction(()=>test.state.ready);
+   assert.equal(await p.locator('[data-kind="assy"]').getAttribute('aria-pressed'),'true');
+   await p.click('[data-kind="all"]');assert.equal(await p.innerText('#draftTotal'),'5個');
    await p.evaluate(()=>window.scrollTo(0,0));await p.locator('#pinnedLine').waitFor({state:'hidden'});
  }
  for(const [width,height] of [[390,844],[768,1024],[1440,1000]]){await p.setViewportSize({width,height});await p.waitForTimeout(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:path.join(repo,'outputs','line-drop-entry-'+width+'.png'),fullPage:true});}
