@@ -1,5 +1,10 @@
 // Japanese source labels are stable keys; product/master data is never translated.
 export const messages={
+  '平均ロスコスト':['Average loss cost','ต้นทุนสูญเสียเฉลี่ย','Custo médio de perda'],
+  '先週':['Last week','สัปดาห์ที่แล้ว','Semana passada'],
+  '先月':['Last month','เดือนที่แล้ว','Mês passado'],
+  '{amount}／日':['{amount} / day','{amount} / วัน','{amount} / dia'],
+  '平日{n}日':['{n} weekdays','{n} วันจันทร์ถึงศุกร์','{n} dias de segunda a sexta'],
   'ライン切替':['Switch line','เปลี่ยนไลน์','Trocar linha'],
   'ラインボタン設定':['Line button settings','ตั้งค่าปุ่มไลน์','Configurar botões de linha'],
   '表示するライン':['Lines to display','ไลน์ที่จะแสดง','Linhas a exibir'],

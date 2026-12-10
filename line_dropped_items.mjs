@@ -3,8 +3,8 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=line-buttons-1';
-import {monthRange,monthlyReport,reportCsv} from './line_scrap_report.mjs?v=touch-2';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=prior-loss-1';
+import {monthRange,monthlyReport,reportCsv,priorLossAverages} from './line_scrap_report.mjs?v=prior-loss-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
 const auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
@@ -171,6 +171,11 @@ async function submit(){
 }
 function renderToday(){const rows=state.events.filter(row=>row.dateKey===dateKey());$('todayCount').innerHTML=state.eventsReady?`${sumQuantity(rows)}<span>${t('個')}</span>`:'--';$('todayCost').textContent=state.eventsReady?money(sumCost(rows)):'--';}
 function renderHistory(){
+  const averages=state.eventsReady?priorLossAverages(state.events):null;
+  for(const [prefix,period] of [['priorWeek',averages?.week],['priorMonth',averages?.month]]){
+    $(prefix+'Cost').textContent=period?t('{amount}／日',{amount:money(period.averageSen)}):'--';
+    $(prefix+'Period').textContent=period?`${period.from} – ${period.to} · ${t('平日{n}日',{n:period.weekdays})}`:'';
+  }
   let range;
   try{range=monthRange($('reportMonth').value);}catch{currentReport=null;$('historyList').innerHTML=`<p class="empty">${t('対象月を選択してください')}</p>`;$('historyRanking').innerHTML='';$('monthlyTable').innerHTML='';monthlyChart?.destroy();monthlyChart=null;['historyQuantity','historyCost','historyRecords'].forEach(id=>$(id).textContent='--');$('exportReport').disabled=true;$('printReport').disabled=true;return;}
   const {from,to}=range;
