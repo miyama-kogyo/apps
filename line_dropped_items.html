@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>ライン落下品管理 | MIYAMA</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="line_dropped_items.css">
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><img src="assets/miyama-logo.png" alt="MIYAMA"><div><h1>ライン落下品管理</h1><span id="connection" role="status">接続中</span></div></div>
+    <nav aria-label="画面"><button class="tab active" data-view="entry"><i data-lucide="hand"></i>入力</button><button class="tab" data-view="history"><i data-lucide="chart-no-axes-combined"></i>実績</button><button class="tab" data-view="master"><i data-lucide="settings-2"></i>マスター</button></nav>
+  </header>
+  <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+  <main>
+    <section class="line-toolbar" aria-label="対象ライン">
+      <label>部署<select id="department" disabled><option value="">読み込み中</option></select></label>
+      <label>生産ライン<select id="line" disabled><option value="">部署を選択</option></select></label>
+      <button class="icon-button" id="copyLink" title="このラインのURLをコピー" aria-label="このラインのURLをコピー"><i data-lucide="link"></i></button>
+    </section>
+    <section id="view-entry" class="view active">
+      <div class="section-heading"><div><p class="eyebrow" id="lineCaption">ライン未選択</p><h2>落下品を選択</h2></div><div class="today-mini"><span>本日</span><strong id="todayCount">0<span>個</span></strong><span id="todayCost">¥0</span></div></div>
+      <div class="search-row"><div class="search"><i data-lucide="search"></i><input id="entrySearch" type="search" placeholder="整理No・品名で検索" aria-label="製品を検索"></div><div class="segments" aria-label="製品の種類"><button data-kind="all" aria-pressed="true">すべて</button><button data-kind="part" aria-pressed="false">単品</button><button data-kind="assy" aria-pressed="false">Assy</button></div></div>
+      <div class="entry-layout"><div><div id="productGrid" class="product-grid"></div><div id="catalogEmpty" class="empty" hidden><i data-lucide="package-open"></i><h3>対象品が登録されていません</h3><button class="button secondary" id="goMaster"><i data-lucide="plus"></i>マスター登録</button></div></div>
+        <aside class="selection" aria-label="今回の登録内容"><div class="selection-head"><h3>今回の落下品</h3><button id="clearDraft" class="icon-button" title="選択をクリア" aria-label="選択をクリア"><i data-lucide="trash-2"></i></button></div><div id="selectedList"></div><div class="selection-total"><span>合計</span><strong id="draftTotal">0個</strong><span id="draftCost">¥0</span></div><p id="pendingNotice" class="warning" hidden>送信状況を確認中です。再試行しても重複登録されません。</p><button id="submit" class="button primary submit" disabled><i data-lucide="check"></i><span>登録する</span></button></aside>
+      </div>
+    </section>
+    <section id="view-history" class="view">
+      <div class="section-heading"><h2>ラインの実績</h2><button id="refreshHistory" class="icon-button" aria-label="実績を再表示" title="実績を再表示"><i data-lucide="refresh-cw"></i></button></div>
+      <div class="history-filters"><label>開始日<input id="from" type="date"></label><label>終了日<input id="to" type="date"></label></div>
+      <div class="metrics"><div><span>落下品数</span><strong id="historyQuantity">0個</strong></div><div><span>ロスコスト</span><strong id="historyCost">¥0</strong></div><div><span>登録件数</span><strong id="historyRecords">0件</strong></div></div>
+      <div class="section-heading compact"><h3>製品別内訳</h3><span class="muted">登録時の単価</span></div><div id="historyRanking" class="history-ranking"></div>
+      <div class="section-heading compact"><h3>登録履歴</h3></div><div id="historyList" class="history-list"></div>
+    </section>
+    <section id="view-master" class="view">
+      <div class="section-heading"><div><p class="eyebrow" id="masterCaption">ライン未選択</p><h2>対象品マスター</h2></div><div class="actions"><button id="copyMaster" class="button secondary"><i data-lucide="copy"></i>別ラインへコピー</button><button id="newProduct" class="button primary"><i data-lucide="plus"></i>製品を追加</button></div></div>
+      <div class="search"><i data-lucide="search"></i><input id="masterSearch" type="search" placeholder="整理No・品名で検索" aria-label="マスターを検索"></div>
+      <div id="masterList" class="master-list"></div>
+    </section>
+  </main>
+  <dialog id="productDialog"><form id="productForm">
+    <div class="dialog-head"><h2 id="productTitle">製品を追加</h2><button type="button" class="icon-button" data-close="productDialog" title="閉じる" aria-label="閉じる"><i data-lucide="x"></i></button></div>
+    <fieldset id="productFields"><div class="editor-grid"><div class="photo-editor"><img id="photoPreview" alt="製品写真" hidden><div id="photoPlaceholder"><i data-lucide="image-plus"></i></div><label class="button secondary file-button"><i data-lucide="camera"></i>写真を選択<input id="productFile" type="file" accept="image/jpeg,image/png,image/webp"></label></div><div class="fields"><label>整理No（背番号入力可）<input id="serial" maxlength="60" required autocomplete="off"></label><label>品名<input id="name" maxlength="100" autocomplete="off"></label><label>種類<select id="productKind"><option value="part">単品</option><option value="assy">Assy</option></select></label><label id="priceField">単価（円／個）<input id="price" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" required></label><label class="check"><input id="active" type="checkbox" checked>入力画面に表示</label></div></div>
+    <section id="assemblySection" hidden><div class="section-heading compact"><h3>構成部品</h3><button id="addComponent" class="button secondary" type="button"><i data-lucide="plus"></i>追加</button></div><div id="componentList"></div><div class="assembly-total"><span>Assy単価</span><strong id="assemblyCost">¥0</strong></div></section></fieldset>
+    <p id="productError" class="error-text" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-close="productDialog">キャンセル</button><button type="submit" id="saveProduct" class="button primary"><i data-lucide="save"></i>保存</button></div>
+  </form></dialog>
+  <dialog id="copyDialog"><form id="copyForm"><div class="dialog-head"><h2>ラインマスターをコピー</h2><button type="button" class="icon-button" data-close="copyDialog" title="閉じる" aria-label="閉じる"><i data-lucide="x"></i></button></div><p id="copySource" class="muted"></p><label>コピー先ライン<select id="copyTarget" required></select></label><p class="muted">写真・単価・Assy構成を複製します。登録済みのコピー先には上書きしません。</p><p id="copyError" class="error-text" role="alert"></p><div class="dialog-actions"><button class="button secondary" type="button" data-close="copyDialog">キャンセル</button><button id="confirmCopy" class="button primary" type="submit"><i data-lucide="copy"></i>コピー</button></div></form></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="line_dropped_items.mjs"></script>
+</body></html>

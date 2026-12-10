@@ -112,6 +112,57 @@ service cloud.firestore {
     match /flashTestResults/{resultId} {
       allow read, create: if isSignedIn();
     }
+    // Line-specific drop counting is separate from droppedItems and its masters.
+    match /lineDropCatalogs/{catalogId} {
+      function validLineCatalog() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['department', 'lineName', 'products', 'revision', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+          && data.department is string && data.department.size() > 0 && data.department.size() <= 100
+          && data.lineName is string && data.lineName.size() > 0 && data.lineName.size() <= 200
+          && data.products is list && data.products.size() <= 100
+          && data.revision is int && data.updatedAt == request.time && data.updatedBy == request.auth.uid;
+      }
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && validLineCatalog()
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isSignedIn() && validLineCatalog()
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.department == resource.data.department && request.resource.data.lineName == resource.data.lineName
+        && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.createdBy == resource.data.createdBy;
+    }
+    match /lineDropSubmissions/{submissionId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['catalogId', 'recordCount', 'createdAt', 'createdBy'])
+        && request.resource.data.catalogId is string && request.resource.data.catalogId.size() == 64
+        && request.resource.data.recordCount is int && request.resource.data.recordCount >= 1 && request.resource.data.recordCount <= 100
+        && request.resource.data.createdAt == request.time && request.resource.data.createdBy == request.auth.uid;
+    }
+    match /lineDropEvents/{eventId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['productId', 'serialNo', 'productName', 'kind', 'quantity', 'unitCostSen', 'photo', 'components', 'submissionId', 'catalogId', 'department', 'lineName', 'occurredAt', 'dateKey', 'createdAt', 'createdBy', 'schemaVersion'])
+        && request.resource.data.productId is string && request.resource.data.productId.size() <= 80
+        && request.resource.data.serialNo is string && request.resource.data.serialNo.size() > 0 && request.resource.data.serialNo.size() <= 60
+        && request.resource.data.productName is string && request.resource.data.productName.size() <= 100
+        && request.resource.data.kind in ['part', 'assy']
+        && request.resource.data.quantity is int && request.resource.data.quantity >= 1 && request.resource.data.quantity <= 9999
+        && request.resource.data.unitCostSen is int && request.resource.data.unitCostSen >= 0 && request.resource.data.unitCostSen <= 100000000
+        && request.resource.data.photo is map && request.resource.data.photo.url is string
+        && request.resource.data.photo.url.matches('https://firebasestorage[.]googleapis[.]com/.*')
+        && request.resource.data.components is list && request.resource.data.components.size() <= 30
+        && request.resource.data.catalogId is string && request.resource.data.catalogId.size() == 64
+        && request.resource.data.submissionId is string && request.resource.data.submissionId.size() == 36
+        && eventId == request.resource.data.submissionId + '_' + request.resource.data.productId
+        && request.resource.data.department is string && request.resource.data.department.size() <= 100
+        && request.resource.data.lineName is string && request.resource.data.lineName.size() <= 200
+        && request.resource.data.occurredAt is timestamp && request.resource.data.dateKey is string && request.resource.data.dateKey.size() == 10
+        && request.resource.data.createdAt == request.time && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.schemaVersion == 1
+        && getAfter(/databases/$(database)/documents/lineDropSubmissions/$(request.resource.data.submissionId)).data.createdBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/lineDropSubmissions/$(request.resource.data.submissionId)).data.catalogId == request.resource.data.catalogId;
+    }
     // 落下品管理は画面操作なしの匿名認証を使用する。
     match /droppedItems/{docId} {
       allow read: if isSignedIn();
