@@ -51,6 +51,12 @@ const repo=path.resolve(__dirname,'..');
  await p.evaluate(()=>{test.state.quantities={};test.restoreDraft();test.renderAll();});assert.equal(await p.inputValue('[data-quantity="A"]'),'4');
  await p.locator('[data-switch-line]').nth(1).click();await p.waitForFunction(()=>test.state.ready);assert.equal(await p.innerText('#draftTotal'),'0個');
  await p.locator('[data-switch-line]').first().click();await p.waitForFunction(()=>test.state.ready);assert.equal(await p.innerText('#draftTotal'),'5個');assert.equal(await p.locator('[data-switch-line]').first().getAttribute('aria-pressed'),'true');
+ for(const width of [390,1440]){
+   await p.setViewportSize({width,height:410});await p.evaluate(()=>window.scrollTo(0,300));
+   await p.locator('#pinnedLine').waitFor();assert.equal(await p.innerText('#pinnedLineName'),'4G / ライン1');
+   assert.equal((await p.locator('#pinnedLine').boundingBox()).y,0);
+   await p.evaluate(()=>window.scrollTo(0,0));await p.locator('#pinnedLine').waitFor({state:'hidden'});
+ }
  for(const [width,height] of [[390,844],[768,1024],[1440,1000]]){await p.setViewportSize({width,height});await p.waitForTimeout(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:path.join(repo,'outputs','line-drop-entry-'+width+'.png'),fullPage:true});}
  for(const lang of ['th','pt','en']){
    await p.selectOption('#language',lang);assert.equal(await p.locator('html').getAttribute('lang'),lang);assert.equal(await p.inputValue('[data-quantity="A"]'),'4');assert.equal(await p.locator('[data-tap="A"] .product-name').innerText(),'ワッシャー');

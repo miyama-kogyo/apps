@@ -95,7 +95,13 @@ function selectLine(){
   },error=>{state.eventsReady=false;banner(t('実績を読み込めません。{detail}',{detail:report(error)}));renderToday();renderHistory();});
   renderAll();
 }
+let lineSelectorAboveViewport=false;
+function renderPinnedLine(){
+  $('pinnedLineName').textContent=state.line?lineLabel(state.line):'';
+  $('pinnedLine').hidden=!state.line||!lineSelectorAboveViewport;
+}
 function renderAll(){
+  renderPinnedLine();
   renderShortcuts();
   $('lineCaption').textContent=lineLabel(state.line);$('masterCaption').textContent=lineLabel(state.line);
   $('newProduct').disabled=!state.ready||state.busy;$('copyMaster').disabled=!state.ready||!products().length||state.busy;
@@ -288,6 +294,10 @@ async function copyCatalog(event){
   catch(error){$('copyError').textContent=report(error);}finally{setBusy(false);}
 }
 function bind(){
+  new IntersectionObserver(([entry])=>{
+    lineSelectorAboveViewport=!entry.isIntersecting&&entry.boundingClientRect.bottom<=0;
+    renderPinnedLine();
+  }).observe($('line'));
   $('configureLines').addEventListener('click',openShortcutSettings);$('lineButtonForm').addEventListener('submit',saveShortcuts);
   $('lineButtons').addEventListener('click',event=>{const id=event.target.closest('[data-switch-line]')?.dataset.switchLine;if(!id||state.busy||id===state.line?.id||!departmentLines().some(line=>line.id===id))return;$('line').value=id;selectLine();});
   document.addEventListener('invalid',event=>{if(event.target.setCustomValidity)event.target.setCustomValidity(t('入力内容を確認してください'));},true);

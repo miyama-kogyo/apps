@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=product-filter-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=pinned-line-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -20,6 +20,7 @@
     <nav aria-label="画面"><button class="tab active" data-view="entry"><i data-lucide="hand"></i>入力</button><button class="tab" data-view="history"><i data-lucide="chart-no-axes-combined"></i>実績</button><button class="tab" data-view="master"><i data-lucide="settings-2"></i>マスター</button></nav>
     <div class="language-control"><i data-lucide="languages"></i><select id="language" aria-label="表示言語"><option value="ja">日本語</option><option value="th">ไทย</option><option value="pt">Português</option><option value="en">English</option></select></div>
   </header>
+  <div id="pinnedLine" class="pinned-line" hidden><span>生産ライン</span><strong id="pinnedLineName"></strong></div>
   <div id="errorBanner" class="error-banner" role="alert" hidden></div>
   <main>
     <div id="lineButtons" role="group" aria-label="ライン切替" hidden></div>
@@ -60,5 +61,5 @@
     <p id="lineButtonDept"></p><fieldset id="lineButtonFields"><legend>表示するライン</legend><div id="lineButtonChoices"></div></fieldset>
     <p id="lineButtonError" class="error-text" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-close="lineButtonDialog">キャンセル</button><button id="saveLineButtons" class="button primary" type="submit"><i data-lucide="save"></i>保存</button></div>
   </form></dialog>
-  <script type="module" src="line_dropped_items.mjs?v=line-buttons-1"></script>
+  <script type="module" src="line_dropped_items.mjs?v=pinned-line-1"></script>
 </body></html>
