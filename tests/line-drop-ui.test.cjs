@@ -192,10 +192,16 @@ const repo=path.resolve(__dirname,'..');
  await p.click('[data-compare-metric="quantity"]');assert.equal(await p.locator('#compareNKGuides').innerText(),'');assert.equal(await p.locator('#compareNLGuides').innerText(),'');
  await p.setViewportSize({width:390,height:844});assert(await p.locator('#compareDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
  for(const line of ['NK','NL']){
+   const phone=line==='NL';await p.setViewportSize(phone?{width:390,height:844}:{width:1440,height:900});
    await p.click('[data-zoom="compare'+line+'Chart"]');await p.waitForSelector('#chartZoom[open] #compare'+line+'Chart');
+   assert.equal(await p.locator('#chartZoom .compare-charts canvas:visible').count(),2);
+   const [left,right]=await Promise.all(['NK','NL'].map(key=>p.locator('#compare'+key+'Chart').boundingBox()));
+   assert(phone?right.y>=left.y+left.height:right.x>=left.x+left.width&&Math.abs(right.y-left.y)<2);
+   assert.equal(await p.locator('#chartZoom .zoom-trigger:visible').count(),0);
    assert((await p.locator('#chartZoomTitle').innerText()).includes(line));assert(await p.locator('#chartZoom').evaluate(d=>d.scrollWidth<=d.clientWidth));
    assert(await p.locator('#chartZoom #compareLegend').count());await p.click('#chartZoom [data-close]');
    await p.waitForSelector('#compareDialog[open] #compare'+line+'Chart');assert.equal(await p.locator('#compareDialog #compareLegend').count(),1);
+   assert.equal(await p.locator('#compareDialog .compare-charts canvas:visible').count(),2);
  }
  await p.click('#compareDialog [data-close]');
  assert.deepEqual(errors,[]);console.log('PASS entry, reports, languages, best scores, NK/NL stacked comparison and mobile layouts');

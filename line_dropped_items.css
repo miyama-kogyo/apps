@@ -65,6 +65,8 @@ dialog{width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding
 #chartZoom{width:min(1600px,calc(100% - 24px));max-height:calc(100dvh - 16px);overflow:auto}
 #chartZoom .report-chart{height:clamp(210px,65dvh,820px)}
 #chartZoom .best-guides,#chartZoom #compareLegend{margin-top:12px}
+#chartZoom .compare-charts{margin:8px 0 12px}#chartZoom .zoom-trigger{display:none}
+@media(max-width:700px){#chartZoom .compare-charts .report-chart{height:clamp(220px,30dvh,320px)}}
 .report-chart canvas{cursor:zoom-in}#chartZoom canvas{cursor:default}
 .trend-main .compact #trendUnit,.compare-charts h3 output{margin-left:auto}.zoom-trigger{margin-left:6px;flex:none}
 @media(max-width:700px){#chartZoom{padding:12px;width:calc(100% - 8px)}#chartZoom .dialog-head h2{font-size:20px}}

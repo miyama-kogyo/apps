@@ -246,20 +246,22 @@ let zoomSession=null;
 function openChartZoom(id){
   const dialog=$('chartZoom'),canvas=$(id),chart=window.Chart?.getChart(canvas);
   if(!chart||dialog.open||zoomSession)return;
-  const comparing=id!=='monthlyChart',name=comparing?(id==='compareNKChart'?'NK':'NL'):lineLabel(state.line);
+  const comparing=id!=='monthlyChart',name=comparing?t('NK・NL比較'):lineLabel(state.line);
   const frame=canvas.parentElement,guide=$(id.replace('Chart','Guides'));
-  const nodes=comparing?[frame,guide,$('compareLegend')]:[frame,guide];
-  // Move the live chart and its keys so touch tooltips, filters and incoming data stay in sync.
+  const nodes=comparing?[canvas.closest('.compare-charts'),$('compareLegend')]:[frame,guide];
+  const canvases=comparing?[...nodes[0].querySelectorAll('canvas')]:[canvas];
+  // Keep the live pair and shared legend together when moving between dialogs.
   const slots=nodes.map(node=>{const slot=document.createElement('div');slot.style.height=node.offsetHeight+'px';node.before(slot);return slot;});
-  zoomSession={id,nodes,slots};$('chartZoomTitle').textContent=name+' / '+t('日別推移');
+  zoomSession={id,nodes,slots,canvases};$('chartZoomTitle').textContent=name+' / '+t('日別推移');
   $('chartZoomDetail').textContent=$(comparing?'compareMonth':'reportMonth').selectedOptions[0].textContent+' · '+t((comparing?comparison.metric:reportMetric)==='cost'?'金額（円）':'個数');
-  dialog.showModal();$('chartZoomBody').append(...nodes);chart.resize();
+  dialog.showModal();$('chartZoomBody').append(...nodes);
+  canvases.forEach(c=>window.Chart.getChart(c)?.resize());
 }
 function restoreZoomChart(){
   if(!zoomSession)return;
-  const {id,nodes,slots}=zoomSession;zoomSession=null;
+  const {id,nodes,slots,canvases}=zoomSession;zoomSession=null;
   nodes.forEach((node,i)=>slots[i].replaceWith(node));
-  window.Chart?.getChart($(id))?.resize();
+  canvases.forEach(c=>window.Chart?.getChart(c)?.resize());
   document.querySelector(`[data-zoom="${id}"]`).focus({preventScroll:true});
 }
 function stackChart(id,days,series,keys,cost,maximum,guides=[]){
