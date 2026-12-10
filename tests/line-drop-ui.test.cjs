@@ -8,9 +8,13 @@ const repo=path.resolve(__dirname,'..');
  source=source.replace('const auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);',`const auth={currentUser:{uid:'test-user'}},db=getFirestore(app),storage=getStorage(app);
  const uploadBytes=async()=>{},getDownloadURL=async()=> 'https://firebasestorage.googleapis.com/v0/b/test/o/new-photo';
  const records=new Map(),listeners=[];window.records=records;window.failMode='';window.writeCalls=0;
+ const sharedId=await hash('6342'),sharedPhoto={url:'https://firebasestorage.googleapis.com/v0/b/test/o/shared',path:'dropped-items/shared',type:'image',name:'shared.png'};
+ records.set('droppedProductPhotos/'+sharedId,{serialNo:'6342',productName:'共通部品',photo:sharedPhoto,revision:1});
+ records.set('droppedProductCosts/'+sharedId,{serialNo:'6342',unitCostSen:125,revision:1});
+ window.notifyMasters=()=>{for(const listener of [...listeners])listener();};
  const getDocs=async()=>({docs:[{data:()=>({department:'4G',name:'ライン1'})},{data:()=>({department:'4G',name:'ライン2'})},{data:()=>({department:'5G',name:'ライン3'})}]});
  const snapshot=key=>({exists:()=>records.has(key),data:()=>structuredClone(records.get(key))});
- const onSnapshot=(ref,success)=>{const callback=()=>{if(ref.type==='document')success(snapshot(ref.path));else success({docs:[...records].filter(([key])=>key.startsWith('lineDropEvents/')).map(([key,data])=>({id:key.split('/')[1],data:()=>data}))});};listeners.push(callback);queueMicrotask(callback);return ()=>{const i=listeners.indexOf(callback);if(i>=0)listeners.splice(i,1);};};
+ const onSnapshot=(ref,success)=>{const callback=()=>{if(ref.type==='document')success(snapshot(ref.path));else success({docs:[...records].filter(([key])=>key.startsWith((ref.type==='collection'?ref.path:'lineDropEvents')+'/')).map(([key,data])=>({id:key.split('/')[1],data:()=>structuredClone(data)}))});};listeners.push(callback);queueMicrotask(callback);return ()=>{const i=listeners.indexOf(callback);if(i>=0)listeners.splice(i,1);};};
  const runTransaction=async(db,fn)=>{
    const writes=[];const result=await fn({get:async ref=>snapshot(ref.path),set:(ref,data)=>writes.push([ref.path,data])});
    if(window.failMode==='before'){window.failMode='';throw Error('Network disconnected');}
@@ -19,7 +23,7 @@ const repo=path.resolve(__dirname,'..');
    if(window.failMode==='after'){window.failMode='';throw Error('Response lost');}return result;
  };`);
  source=source.replace('await setPersistence(auth,browserLocalPersistence);if(!auth.currentUser)await signInAnonymously(auth);','');
- source=source.replace(/boot\(\);\s*$/,`window.test={state,openProduct,saveCatalog,renderAll,showView,restoreDraft,submit,selectLine};await boot();window.ready=true;`);
+ source=source.replace(/boot\(\);\s*$/,`window.test={state,products,openProduct,saveCatalog,renderAll,showView,restoreDraft,submit,selectLine};await boot();window.ready=true;`);
  const b=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
  try{
  const p=await b.newPage({viewport:{width:1440,height:1000}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
@@ -39,11 +43,24 @@ const repo=path.resolve(__dirname,'..');
  await p.locator('[data-tap="C"]').click();assert.equal(await p.locator('#draftTotal').innerText(),'5個');assert((await p.locator('#draftCost').innerText()).includes('75.69'));
  await p.evaluate(()=>{test.state.quantities={};test.restoreDraft();test.renderAll();});assert.equal(await p.inputValue('[data-quantity="A"]'),'4');
  for(const [width,height] of [[390,844],[768,1024],[1440,1000]]){await p.setViewportSize({width,height});await p.waitForTimeout(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:path.join(repo,'outputs','line-drop-entry-'+width+'.png'),fullPage:true});}
+ for(const lang of ['th','pt','en']){
+   await p.selectOption('#language',lang);assert.equal(await p.locator('html').getAttribute('lang'),lang);assert.equal(await p.inputValue('[data-quantity="A"]'),'4');assert.equal(await p.locator('[data-tap="A"] .product-name').innerText(),'ワッシャー');
+   assert.equal(await p.locator('#submit').innerText(),{th:'บันทึก',pt:'Registrar',en:'Register'}[lang]);
+   for(const [width,height] of [[320,800],[390,844],[768,1024],[1440,1000]]){await p.setViewportSize({width,height});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),lang+' '+width);if(width===390||width===1440)await p.screenshot({path:path.join(repo,'outputs','line-scrap-'+lang+'-'+width+'.png'),fullPage:true});}
+ }
+ await p.selectOption('#language','ja');
  await p.evaluate(()=>window.failMode='after');await p.click('#submit');await p.waitForFunction(()=>!test.state.busy);assert.equal(await p.evaluate(()=>test.state.pending!==null),true);assert.equal(await p.locator('#pendingNotice').isVisible(),true);
  const writes=await p.evaluate(()=>window.writeCalls);await p.click('#submit');await p.waitForFunction(()=>!test.state.busy&&!test.state.pending);assert.equal(await p.evaluate(()=>window.writeCalls),writes);assert.equal(await p.locator('#draftTotal').innerText(),'0個');
  assert.equal(await p.evaluate(()=>[...records.keys()].filter(key=>key.startsWith('lineDropEvents/')).length),2);
  await p.click('[data-view="history"]');assert.equal(await p.locator('#historyQuantity').innerText(),'5個');assert((await p.locator('#historyCost').innerText()).includes('75.69'));
- await p.click('[data-view="master"]');await p.locator('[data-edit="C"]').click();assert((await p.locator('#assemblyCost').innerText()).includes('26.33'));await p.fill('#name','Assy変更');await p.click('#saveProduct');await p.waitForFunction(()=>!document.getElementById('productDialog').open);
+ assert.equal(await p.locator('#monthlyTable tbody tr').count(),3);await p.click('[data-report-metric="cost"]');assert((await p.locator('#monthlyTable tfoot').innerText()).includes('75.69'));
+ assert(await p.evaluate(()=>{const c=document.getElementById('monthlyChart'),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let colored=0;for(let i=0;i<data.length;i+=4)if(data[i+3]>0&&data[i]<100&&data[i+1]>80)colored++;return colored>100;}));
+ const downloadPromise=p.waitForEvent('download');await p.click('#exportReport');const download=await downloadPromise;assert(download.suggestedFilename().endsWith('_cost.csv'));
+ for(const lang of ['ja','th','pt','en']){await p.selectOption('#language',lang);await p.setViewportSize({width:390,height:844});await p.waitForTimeout(300);await p.screenshot({path:path.join(repo,'outputs','line-scrap-report-'+lang+'.png'),fullPage:true});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),lang+' report '+JSON.stringify(await p.evaluate(()=>[...document.querySelectorAll('main *,header *')].filter(el=>!el.closest('.monthly-table')&&el.getBoundingClientRect().right>innerWidth).map(el=>[el.tagName,el.id,el.className,el.getBoundingClientRect().right]))));}
+ await p.selectOption('#language','ja');await p.setViewportSize({width:1440,height:1000});await p.emulateMedia({media:'print'});await p.screenshot({path:path.join(repo,'outputs','line-scrap-print.png'),fullPage:true});await p.emulateMedia({media:'screen'});
+ await p.click('[data-view="master"]');await p.locator('[data-edit="C"]').click();assert((await p.locator('#assemblyCost').innerText()).includes('26.33'));await p.fill('#name','Assy変更');
+ for(const lang of ['th','pt','en','ja']){await p.evaluate(lang=>{const el=document.getElementById('language');el.value=lang;el.dispatchEvent(new Event('change'));},lang);await p.setViewportSize({width:390,height:844});assert.equal(await p.inputValue('#name'),'Assy変更');assert(await p.evaluate(()=>document.getElementById('productDialog').scrollWidth<=document.getElementById('productDialog').clientWidth));if(lang==='th'||lang==='pt')await p.screenshot({path:path.join(repo,'outputs','line-scrap-master-'+lang+'.png'),fullPage:true});}
+ await p.setViewportSize({width:1440,height:1000});await p.click('#saveProduct');await p.waitForFunction(()=>!document.getElementById('productDialog').open);
  await p.locator('[data-edit="A"]').click();await p.fill('#price','20');await p.click('#saveProduct');await p.waitForFunction(()=>!document.getElementById('productDialog').open);
  assert((await p.locator('.master-row').filter({has:p.locator('[data-edit="C"]')}).innerText()).includes('41.65'));
  await p.click('[data-view="history"]');assert((await p.locator('#historyCost').innerText()).includes('75.69'));await p.click('[data-view="master"]');
@@ -55,17 +72,30 @@ const repo=path.resolve(__dirname,'..');
  await p.click('#submit');await p.waitForFunction(()=>!test.state.busy);assert.equal(await p.evaluate(()=>test.state.pending),null);assert.equal(await p.inputValue('[data-quantity="A"]'),'1');assert((await p.locator('#toast').innerText()).includes('変更'));
  await p.evaluate(()=>{test.state.catalog.revision=records.get('lineDropCatalogs/'+test.state.line.id).revision;});
  await p.click('[data-view="master"]');await p.click('#newProduct');
- await p.fill('#serial','50');await p.fill('#name','新規部品');await p.fill('#price','1.25');
+ await p.fill('#serial','50');await p.locator('#serial').dispatchEvent('change');
+ assert.equal(await p.inputValue('#serial'),'6342');assert.equal(await p.inputValue('#name'),'共通部品');assert.equal(await p.inputValue('#price'),'1.25');assert.equal(await p.locator('#photoPreview').isVisible(),true);
  await p.selectOption('#productKind','assy');await p.click('#addComponent');await p.selectOption('#productKind','part');
- await p.setInputFiles('#productFile',path.join(repo,'assets/miyama-logo.png'));await p.waitForFunction(()=>!!test.state.file&&!test.state.photoLoading);
  await p.click('#saveProduct');await p.waitForFunction(()=>!document.getElementById('productDialog').open);
  assert.equal(await p.evaluate(()=>test.state.catalog.products.find(p=>p.serialNo==='6342').unitCostSen),125);
+ assert.equal(await p.evaluate(()=>[...records].find(([key,data])=>key.startsWith('droppedProductCosts/')&&data.serialNo==='6342')[1].revision),1);
  await p.click('#newProduct');await p.fill('#serial','ASSY-NEW');await p.selectOption('#productKind','assy');await p.click('#addComponent');
  await p.selectOption('[data-component="0"]','A');await p.fill('[data-component-qty="0"]','3');await p.locator('[data-component-qty="0"]').dispatchEvent('change');
  assert((await p.locator('#assemblyCost').innerText()).includes('60'));
  await p.setInputFiles('#productFile',path.join(repo,'assets/miyama-logo.png'));await p.waitForFunction(()=>!!test.state.file&&!test.state.photoLoading);
  await p.click('#saveProduct');await p.waitForFunction(()=>!document.getElementById('productDialog').open);
  assert.equal(await p.evaluate(()=>test.state.catalog.products.find(p=>p.serialNo==='ASSY-NEW').components[0].quantity),3);
- assert.deepEqual(errors,[]);console.log('PASS touch counts, direct quantity, draft restore, retry deduplication, immutable Assy costs, photo upload, new part/Assy, master editing/copy/conflict, desktop/tablet/mobile');
+ await p.evaluate(()=>{const cost=[...records].find(([key,data])=>key.startsWith('droppedProductCosts/')&&data.serialNo==='A203')[1];cost.unitCostSen=4500;cost.revision++;const photo=[...records].find(([key,data])=>key.startsWith('droppedProductPhotos/')&&data.serialNo==='A203')[1];photo.photo.url='https://firebasestorage.googleapis.com/v0/b/test/o/changed';photo.revision++;notifyMasters();});
+ assert.equal(await p.evaluate(()=>test.products().find(p=>p.id==='A').unitCostSen),4500);
+ assert((await p.locator('.master-row').filter({has:p.locator('[data-edit="C"]')}).innerText()).includes('91.65'));
+ await p.click('[data-view="history"]');assert((await p.locator('#historyCost').innerText()).includes('75.69'));
+ await p.click('[data-view="master"]');await p.locator('[data-edit="A"]').click();await p.fill('#price','50');
+ await p.evaluate(()=>{[...records].find(([key,data])=>key.startsWith('droppedProductCosts/')&&data.serialNo==='A203')[1].revision++;notifyMasters();});
+ await p.click('#saveProduct');await p.waitForFunction(()=>!test.state.busy);assert((await p.locator('#productError').innerText()).includes('共通原価'));await p.locator('#productDialog [data-close]').first().click();
+ await p.click('[data-view="entry"]');await p.evaluate(()=>window.failMode='before');await p.click('#submit');await p.waitForFunction(()=>!test.state.busy);assert.equal(await p.evaluate(()=>!!test.state.pending),true);
+ await p.evaluate(()=>{[...records].find(([key,data])=>key.startsWith('droppedProductCosts/')&&data.serialNo==='A203')[1].revision++;notifyMasters();});
+ await p.click('#submit');await p.waitForFunction(()=>!test.state.busy);assert.equal(await p.evaluate(()=>test.state.pending),null);assert((await p.locator('#toast').innerText()).includes('共通原価'));
+ await p.selectOption('#line',target);await p.waitForFunction(()=>test.state.ready);assert.equal(await p.evaluate(()=>test.products().find(p=>p.id==='A').unitCostSen),4500);
+ await p.selectOption('#language','pt');await p.reload();await p.waitForFunction(()=>window.ready);assert.equal(await p.inputValue('#language'),'pt');assert.equal(await p.locator('html').getAttribute('lang'),'pt');
+ assert.deepEqual(errors,[]);console.log('PASS touch counts, draft restore, retry deduplication, immutable historical costs, photo upload, shared master reuse/update/conflict, copied-line linkage, new part/Assy, four languages and persistence, monthly report/chart/CSV/print, desktop/tablet/mobile');
  }finally{await b.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

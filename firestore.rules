@@ -142,7 +142,7 @@ service cloud.firestore {
     match /lineDropEvents/{eventId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
-        && request.resource.data.keys().hasOnly(['productId', 'serialNo', 'productName', 'kind', 'quantity', 'unitCostSen', 'photo', 'components', 'submissionId', 'catalogId', 'department', 'lineName', 'occurredAt', 'dateKey', 'createdAt', 'createdBy', 'schemaVersion'])
+        && request.resource.data.keys().hasOnly(['productId', 'serialNo', 'productName', 'kind', 'quantity', 'unitCostSen', 'photo', 'components', 'submissionId', 'catalogId', 'department', 'lineName', 'occurredAt', 'dateKey', 'createdAt', 'createdBy', 'schemaVersion', 'recordType'])
         && request.resource.data.productId is string && request.resource.data.productId.size() <= 80
         && request.resource.data.serialNo is string && request.resource.data.serialNo.size() > 0 && request.resource.data.serialNo.size() <= 60
         && request.resource.data.productName is string && request.resource.data.productName.size() <= 100
@@ -159,7 +159,8 @@ service cloud.firestore {
         && request.resource.data.lineName is string && request.resource.data.lineName.size() <= 200
         && request.resource.data.occurredAt is timestamp && request.resource.data.dateKey is string && request.resource.data.dateKey.size() == 10
         && request.resource.data.createdAt == request.time && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.schemaVersion == 1
+        && ((request.resource.data.schemaVersion == 1 && !request.resource.data.keys().hasAny(['recordType']))
+          || (request.resource.data.schemaVersion == 2 && request.resource.data.recordType == 'scrap'))
         && getAfter(/databases/$(database)/documents/lineDropSubmissions/$(request.resource.data.submissionId)).data.createdBy == request.auth.uid
         && getAfter(/databases/$(database)/documents/lineDropSubmissions/$(request.resource.data.submissionId)).data.catalogId == request.resource.data.catalogId;
     }

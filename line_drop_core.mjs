@@ -1,8 +1,16 @@
 export const MAX_PRODUCTS=100;
 const aliases={'630':'6338','50':'6342','49':'6341','51':'6343','48':'6339','126':'7643','125':'7642','45':'6322','3':'5796','52':'6340','860':'7556','7550':'7550','115':'7557','119':'7563','117':'7560','61':'7558','124':'7651','123':'7650','7Y08':'7610','116':'7559','118':'7562','10':'7561','7631':'7631','570':'7624','127':'7625','5U40':'6089','4039':'4039','7067':'7067','34':'5874'};
 export function serialKey(value){const s=String(value??'').trim().normalize('NFC'),key=s.normalize('NFKC').toUpperCase();return Object.hasOwn(aliases,key)?aliases[key]:s;}
+export function sharedMasterIndex(documents){
+  const result=new Map();
+  for(const document of documents){const key=serialKey(document.serialNo);if(!key)continue;const current=result.get(key);if(!current||document.serialNo===key||current.serialNo!==key&&document.revision>current.revision)result.set(key,document);}
+  return result;
+}
+export function mergeProductMasters(products,photos,costs){
+  return products.map(product=>{const key=serialKey(product.serialNo),photo=photos.get(key),cost=costs.get(key);return {...product,serialNo:key,name:photo?photo.productName:product.name,photo:photo?.photo||product.photo,unitCostSen:product.kind==='part'&&cost?cost.unitCostSen:product.unitCostSen};});
+}
 export function dateKey(date=new Date()){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
-export function money(sen){return new Intl.NumberFormat('ja-JP',{style:'currency',currency:'JPY',maximumFractionDigits:2}).format(sen/100);}
+export function money(sen,locale='ja-JP'){return new Intl.NumberFormat(locale,{style:'currency',currency:'JPY',maximumFractionDigits:2}).format(sen/100);}
 export function parsePrice(raw){const value=Number(raw),sen=Math.round(value*100);if(String(raw).trim()===''||!Number.isFinite(value)||sen<0||sen>100000000||Math.abs(value*100-sen)>0.00001)throw Error('単価は0～1,000,000円、小数第2位まで入力してください');return sen;}
 export function unitCost(product,products){
   if(product.kind==='part')return product.unitCostSen;
