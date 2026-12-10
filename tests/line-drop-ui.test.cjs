@@ -32,6 +32,13 @@ const repo=path.resolve(__dirname,'..');
  await p.goto('https://miyama-kogyo.github.io/apps/line_dropped_items.html');await p.waitForFunction(()=>window.ready);
  await p.selectOption('#department','4G');const lineId=await p.locator('#line option').nth(1).getAttribute('value');await p.selectOption('#line',lineId);await p.waitForFunction(()=>test.state.ready);
  assert.equal(await p.locator('#catalogEmpty').isVisible(),true);
+ assert.deepEqual(await p.locator('[data-switch-line]').allTextContents(),['ライン1','ライン2']);
+ await p.click('[data-view="master"]');await p.click('#configureLines');await p.locator('#lineButtonChoices input').nth(1).uncheck();await p.click('#saveLineButtons');await p.waitForFunction(()=>!document.querySelector('#lineButtonDialog').open);
+ assert.deepEqual(await p.locator('[data-switch-line]').allTextContents(),['ライン1']);
+ await p.selectOption('#department','5G');await p.locator('[data-switch-line]').first().waitFor();assert.deepEqual(await p.locator('[data-switch-line]').allTextContents(),['ライン3']);
+ await p.selectOption('#department','4G');await p.locator('[data-switch-line]').first().waitFor();assert.deepEqual(await p.locator('[data-switch-line]').allTextContents(),['ライン1']);
+ await p.click('#configureLines');await p.locator('#lineButtonChoices input').nth(1).check();await p.click('#saveLineButtons');await p.waitForFunction(()=>!document.querySelector('#lineButtonDialog').open);
+ await p.click('[data-view="entry"]');await p.locator('[data-switch-line]').first().click();await p.waitForFunction(()=>test.state.ready);
  const photo={url:'https://firebasestorage.googleapis.com/v0/b/test/o/photo',path:'dropped-items/photo'};
  await p.evaluate(async photo=>{
    const items=[{id:'A',serialNo:'A203',name:'ワッシャー',kind:'part',active:true,unitCostSen:1234,components:[],photo},{id:'B',serialNo:'B0032',name:'スプリング',kind:'part',active:true,unitCostSen:55,components:[],photo},{id:'C',serialNo:'ASSY-01',name:'スプリング Assy',kind:'assy',active:true,unitCostSen:0,components:[{productId:'A',quantity:2},{productId:'B',quantity:3}],photo}];
@@ -42,6 +49,8 @@ const repo=path.resolve(__dirname,'..');
  await p.fill('[data-quantity="A"]','4');await p.locator('[data-quantity="A"]').dispatchEvent('change');
  await p.locator('[data-tap="C"]').click();assert.equal(await p.locator('#draftTotal').innerText(),'5個');assert((await p.locator('#draftCost').innerText()).includes('75.69'));
  await p.evaluate(()=>{test.state.quantities={};test.restoreDraft();test.renderAll();});assert.equal(await p.inputValue('[data-quantity="A"]'),'4');
+ await p.locator('[data-switch-line]').nth(1).click();await p.waitForFunction(()=>test.state.ready);assert.equal(await p.innerText('#draftTotal'),'0個');
+ await p.locator('[data-switch-line]').first().click();await p.waitForFunction(()=>test.state.ready);assert.equal(await p.innerText('#draftTotal'),'5個');assert.equal(await p.locator('[data-switch-line]').first().getAttribute('aria-pressed'),'true');
  for(const [width,height] of [[390,844],[768,1024],[1440,1000]]){await p.setViewportSize({width,height});await p.waitForTimeout(300);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await p.screenshot({path:path.join(repo,'outputs','line-drop-entry-'+width+'.png'),fullPage:true});}
  for(const lang of ['th','pt','en']){
    await p.selectOption('#language',lang);assert.equal(await p.locator('html').getAttribute('lang'),lang);assert.equal(await p.inputValue('[data-quantity="A"]'),'4');assert.equal(await p.locator('[data-tap="A"] .product-name').innerText(),'ワッシャー');

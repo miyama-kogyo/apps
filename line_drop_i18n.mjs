@@ -1,5 +1,10 @@
 // Japanese source labels are stable keys; product/master data is never translated.
 export const messages={
+  'ライン切替':['Switch line','เปลี่ยนไลน์','Trocar linha'],
+  'ラインボタン設定':['Line button settings','ตั้งค่าปุ่มไลน์','Configurar botões de linha'],
+  '表示するライン':['Lines to display','ไลน์ที่จะแสดง','Linhas a exibir'],
+  'ラインボタン設定を保存しました':['Line buttons saved','บันทึกปุ่มไลน์แล้ว','Botões de linha salvos'],
+  'ラインボタン設定を読み込めません':['Could not load line button settings','โหลดการตั้งค่าปุ่มไลน์ไม่ได้','Não foi possível carregar os botões de linha'],
   '廃却品月次集計':['Monthly scrap report','สรุปชิ้นงานทิ้งรายเดือน','Resumo mensal de refugo'],
   '対象月':['Month','เดือน','Mês'],
   '対象月を選択してください':['Select a month','กรุณาเลือกเดือน','Selecione um mês'],

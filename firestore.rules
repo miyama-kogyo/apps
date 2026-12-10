@@ -113,6 +113,19 @@ service cloud.firestore {
       allow read, create: if isSignedIn();
     }
     // Line-specific drop counting is separate from droppedItems and its masters.
+    match /lineScrapButtonSettings/{deptId} {
+      function validSettings() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['department','lineIds','revision','updatedBy','updatedAt'])
+          && d.department is string && d.department.size() > 0 && d.department.size() <= 100
+          && d.lineIds is list && d.lineIds.size() <= 1000 && d.revision is int
+          && d.updatedBy == request.auth.uid && d.updatedAt == request.time;
+      }
+      allow get: if isSignedIn();
+      allow create: if isSignedIn() && validSettings() && request.resource.data.revision == 1;
+      allow update: if isSignedIn() && validSettings() && request.resource.data.department == resource.data.department
+        && request.resource.data.revision == resource.data.revision + 1;
+    }
     match /lineDropCatalogs/{catalogId} {
       function validLineCatalog() {
         let data = request.resource.data;

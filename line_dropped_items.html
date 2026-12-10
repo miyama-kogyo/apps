@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=touch-2">
+  <link rel="stylesheet" href="line_dropped_items.css?v=line-buttons-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -22,6 +22,7 @@
       <label>生産ライン<select id="line" disabled><option value="">部署を選択</option></select></label>
       <button class="icon-button" id="copyLink" title="このラインのURLをコピー" aria-label="このラインのURLをコピー"><i data-lucide="link"></i></button>
     </section>
+    <div id="lineButtons" role="group" aria-label="ライン切替" hidden></div>
     <section id="view-entry" class="view active">
       <div class="section-heading"><div><p class="eyebrow" id="lineCaption">ライン未選択</p><h2>製品を選択</h2></div><div class="today-mini"><span>本日の記録</span><strong id="todayCount">0<span>個</span></strong><span id="todayCost">¥0</span></div></div>
       <div class="search-row"><div class="search"><i data-lucide="search"></i><input id="entrySearch" type="search" placeholder="整理No・品名" aria-label="製品を検索"></div><div class="segments" aria-label="製品の種類"><button data-kind="all" aria-pressed="true">すべて</button><button data-kind="part" aria-pressed="false">単品</button><button data-kind="assy" aria-pressed="false">Assy</button></div></div>
@@ -39,6 +40,7 @@
       <div class="section-heading compact"><h3>登録履歴</h3></div><div id="historyList" class="history-list"></div>
     </section>
     <section id="view-master" class="view">
+      <button id="configureLines" type="button" class="button secondary" disabled><i data-lucide="settings-2"></i>ラインボタン設定</button>
       <div class="section-heading"><div><p class="eyebrow" id="masterCaption">ライン未選択</p><h2>対象品マスター</h2></div><div class="actions"><button id="copyMaster" class="button secondary"><i data-lucide="copy"></i>別ラインへコピー</button><button id="newProduct" class="button primary"><i data-lucide="plus"></i>製品を追加</button></div></div>
       <div class="search"><i data-lucide="search"></i><input id="masterSearch" type="search" placeholder="整理No・品名で検索" aria-label="マスターを検索"></div>
       <div id="masterList" class="master-list"></div>
@@ -53,5 +55,10 @@
   </form></dialog>
   <dialog id="copyDialog"><form id="copyForm"><div class="dialog-head"><h2>ラインマスターをコピー</h2><button type="button" class="icon-button" data-close="copyDialog" title="閉じる" aria-label="閉じる"><i data-lucide="x"></i></button></div><p id="copySource" class="muted"></p><label>コピー先ライン<select id="copyTarget" required></select></label><p class="muted">コピー対象：製品一覧・Assy構成</p><p id="copyError" class="error-text" role="alert"></p><div class="dialog-actions"><button class="button secondary" type="button" data-close="copyDialog">キャンセル</button><button id="confirmCopy" class="button primary" type="submit"><i data-lucide="copy"></i>コピー</button></div></form></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
-  <script type="module" src="line_dropped_items.mjs?v=touch-2"></script>
+  <dialog id="lineButtonDialog" aria-labelledby="lineButtonTitle"><form id="lineButtonForm">
+    <div class="dialog-head"><h2 id="lineButtonTitle">ラインボタン設定</h2><button type="button" class="icon-button" data-close="lineButtonDialog" aria-label="閉じる"><i data-lucide="x"></i></button></div>
+    <p id="lineButtonDept"></p><fieldset id="lineButtonFields"><legend>表示するライン</legend><div id="lineButtonChoices"></div></fieldset>
+    <p id="lineButtonError" class="error-text" role="alert"></p><div class="dialog-actions"><button type="button" class="button secondary" data-close="lineButtonDialog">キャンセル</button><button id="saveLineButtons" class="button primary" type="submit"><i data-lucide="save"></i>保存</button></div>
+  </form></dialog>
+  <script type="module" src="line_dropped_items.mjs?v=line-buttons-1"></script>
 </body></html>

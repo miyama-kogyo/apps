@@ -3,7 +3,7 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=touch-2';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=line-buttons-1';
 import {monthRange,monthlyReport,reportCsv} from './line_scrap_report.mjs?v=touch-2';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
@@ -22,6 +22,42 @@ const sumQuantity=rows=>rows.reduce((sum,row)=>sum+row.quantity,0);
 const sumCost=rows=>rows.reduce((sum,row)=>sum+row.quantity*row.unitCostSen,0);
 const draftKey=()=>`miyama.line-scrap.draft.${state.line.id}`;
 let toastTimer;
+const shortcuts={dept:'',unsubscribe:null,ready:false,saved:null,editRevision:0};
+const departmentLines=()=>state.lines.filter(line=>line.department===$('department').value);
+const shortcutRef=dept=>doc(db,'lineScrapButtonSettings','dept-'+encodeURIComponent(dept));
+function watchShortcuts(){
+  const dept=$('department').value;if(shortcuts.dept===dept)return;
+  shortcuts.unsubscribe?.();Object.assign(shortcuts,{dept,unsubscribe:null,ready:false,saved:null});
+  renderShortcuts();if(!dept)return;
+  shortcuts.unsubscribe=onSnapshot(shortcutRef(dept),snap=>{
+    if(shortcuts.dept!==dept)return;
+    shortcuts.saved=snap.exists()?snap.data():null;shortcuts.ready=true;renderShortcuts();
+  },()=>{if(shortcuts.dept===dept){shortcuts.ready=false;renderShortcuts();toast('ラインボタン設定を読み込めません',true);}});
+}
+function renderShortcuts(){
+  const allowed=shortcuts.saved?.lineIds,rows=shortcuts.ready?departmentLines().filter(line=>!allowed||allowed.includes(line.id)):[];
+  $('lineButtons').hidden=!rows.length;
+  $('lineButtons').innerHTML=rows.map(line=>`<button type="button" data-switch-line="${line.id}" aria-pressed="${line.id===state.line?.id}" ${state.busy?'disabled':''}>${esc(line.name)}</button>`).join('');
+  $('configureLines').disabled=state.busy||!shortcuts.ready||!departmentLines().length;
+}
+function openShortcutSettings(){
+  if(!shortcuts.ready||state.busy)return;
+  shortcuts.editRevision=shortcuts.saved?.revision||0;
+  $('lineButtonDept').textContent=shortcuts.dept;$('lineButtonError').textContent='';
+  $('lineButtonChoices').innerHTML=departmentLines().map(line=>`<label><input type="checkbox" value="${line.id}" ${!shortcuts.saved||shortcuts.saved.lineIds.includes(line.id)?'checked':''}>${esc(line.name)}</label>`).join('');
+  $('lineButtonDialog').showModal();
+}
+async function saveShortcuts(event){
+  event.preventDefault();if(!shortcuts.ready||state.busy)return;
+  const department=shortcuts.dept,ref=shortcutRef(department),revision=shortcuts.editRevision,lineIds=[...$('lineButtonChoices').querySelectorAll(':checked')].map(el=>el.value);
+  setBusy(true);$('lineButtonFields').disabled=true;$('saveLineButtons').disabled=true;$('lineButtonError').textContent='';
+  try{await runTransaction(db,async tx=>{
+    const snap=await tx.get(ref);if((snap.exists()?snap.data().revision:0)!==revision)throw Error('別の端末でマスターが更新されました。一度閉じて最新の内容を確認してください');
+    tx.set(ref,{department,lineIds,revision:revision+1,updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()});
+  });$('lineButtonDialog').close();toast('ラインボタン設定を保存しました');}
+  catch(error){$('lineButtonError').textContent=report(error);}
+  finally{setBusy(false);$('lineButtonFields').disabled=false;$('saveLineButtons').disabled=false;}
+}
 let monthlyChart=null,reportMetric='quantity',currentReport=null;
 function toast(message,error=false,values={}){state.toast={message,values};$('toast').textContent=t(message,values);$('toast').className=`toast${error?' error':''}`;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000);}
 function banner(message=''){$('errorBanner').hidden=!message;$('errorBanner').textContent=message;}
@@ -33,9 +69,10 @@ function restoreDraft(){
   try{const raw=JSON.parse(localStorage.getItem(draftKey())||'{}');if(raw.quantities&&typeof raw.quantities==='object')for(const [id,qty] of Object.entries(raw.quantities)){if(Number.isInteger(qty)&&qty>0&&qty<=9999)state.quantities[id]=qty;}if(raw.pending?.id&&raw.pending.catalogId===state.line.id&&Array.isArray(raw.pending.entries))state.pending=raw.pending;}
   catch{toast('一時保存データを読み込めませんでした',true);}
 }
-function setBusy(busy){state.busy=busy;document.querySelectorAll('#department,#line,#language,.tab,#newProduct,#copyMaster,#clearDraft').forEach(el=>el.disabled=busy);$('newProduct').disabled=busy||!state.ready;$('copyMaster').disabled=busy||!state.ready||!products().length;$('productFields').disabled=busy;$('saveProduct').disabled=busy||state.photoLoading;$('confirmCopy').disabled=busy;renderGrid();updateSelection();}
+function setBusy(busy){state.busy=busy;document.querySelectorAll('#department,#line,#language,.tab,#newProduct,#copyMaster,#clearDraft').forEach(el=>el.disabled=busy);$('newProduct').disabled=busy||!state.ready;$('copyMaster').disabled=busy||!state.ready||!products().length;$('productFields').disabled=busy;$('saveProduct').disabled=busy||state.photoLoading;$('confirmCopy').disabled=busy;renderShortcuts();renderGrid();updateSelection();}
 function showView(view){if(state.busy)return;state.view=view;document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id===`view-${view}`));document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.view===view));if(view==='history')renderHistory();if(view==='master')renderMaster();}
 function renderLineOptions(preferred){
+  watchShortcuts();
   const candidates=state.lines.filter(line=>line.department===$('department').value);
   $('line').innerHTML=`<option value="">${t('ラインを選択')}</option>`+candidates.map(line=>`<option value="${esc(line.id)}">${esc(line.name)}</option>`).join('');$('line').disabled=!candidates.length;
   if(candidates.some(line=>line.id===preferred))$('line').value=preferred;
@@ -59,6 +96,7 @@ function selectLine(){
   renderAll();
 }
 function renderAll(){
+  renderShortcuts();
   $('lineCaption').textContent=lineLabel(state.line);$('masterCaption').textContent=lineLabel(state.line);
   $('newProduct').disabled=!state.ready||state.busy;$('copyMaster').disabled=!state.ready||!products().length||state.busy;
   renderGrid();renderMaster();renderHistory();renderToday();updateSelection();icons();
@@ -250,6 +288,8 @@ async function copyCatalog(event){
   catch(error){$('copyError').textContent=report(error);}finally{setBusy(false);}
 }
 function bind(){
+  $('configureLines').addEventListener('click',openShortcutSettings);$('lineButtonForm').addEventListener('submit',saveShortcuts);
+  $('lineButtons').addEventListener('click',event=>{const id=event.target.closest('[data-switch-line]')?.dataset.switchLine;if(!id||state.busy||id===state.line?.id||!departmentLines().some(line=>line.id===id))return;$('line').value=id;selectLine();});
   document.addEventListener('invalid',event=>{if(event.target.setCustomValidity)event.target.setCustomValidity(t('入力内容を確認してください'));},true);
   document.addEventListener('input',event=>event.target.setCustomValidity?.(''));
   document.addEventListener('change',event=>event.target.setCustomValidity?.(''));
