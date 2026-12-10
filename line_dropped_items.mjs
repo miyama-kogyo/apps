@@ -4,7 +4,7 @@ import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransactio
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
 import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=best-guides-1';
-import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale} from './line_scrap_report.mjs?v=best-guides-1';
+import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,heatScale} from './line_scrap_report.mjs?v=compare-heat-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
 const auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
@@ -200,17 +200,19 @@ function renderMonthlyReport(scores){
   $('trendUnit').textContent=t(cost?'金額（円）':'個数');
   $('reportMeasure').textContent=t(cost?'金額（円）':'個数')+' / '+t('登録時の単価');
   const daily=cost?data.dailyCost:data.dailyQuantity;
-  const heat=reportHeatScale(data,cost),formatHeat=cost?money:count;
-  if(heat.max){
-    const single=heat.min===heat.max,levels=single?[0]:[0,1,2,3,4];
-    const swatches='<span class="heat-swatches" aria-hidden="true">'+levels.map(n=>`<i data-heat="${n}"></i>`).join('')+'</span>';
-    $('heatKey').innerHTML=single?swatches+esc(formatHeat(heat.min)):`<span>${esc(t('少ない'))} · ${esc(formatHeat(heat.min))}</span>${swatches}<span>${esc(t('多い'))} · ${esc(formatHeat(heat.max))}</span>`;
-  }
+  const heat=reportHeatScale(data,cost);
+  renderHeatKey('heatKey',heat,cost?money:count);
   $('monthlyTable').innerHTML=`<table><thead><tr><th class="product-column">${t('整理No・品名')}</th><th>${t('種類')}</th><th>${t('単価（円／個）')}</th>${days.map(day=>`<th class="${day.weekend?'weekend':''}">${day.number}<small>${esc(day.weekday)}</small></th>`).join('')}<th class="total-column">${t('合計')}</th></tr></thead><tbody>${data.rows.map(row=>`<tr><th class="product-column"><span class="report-product">${row.photo?.url?`<img src="${esc(safeUrl(row.photo.url))}" alt="" loading="lazy">`:''}<span><strong>${esc(row.serialNo)}</strong><small>${esc(row.name)}</small></span></span></th><td>${row.kind==='assy'?'Assy':t('単品')}</td><td>${number(row.unitCostSen/100)}</td>${(cost?row.dailyCost:row.dailyQuantity).map((n,index)=>`<td class="${days[index].weekend?'weekend':''}${n?' nonzero':''}"${n?` data-heat="${heat.level(n)}"`:''}>${n?value(n):'<span class="zero">-</span>'}</td>`).join('')}<td class="total-column">${value(cost?row.costSen:row.quantity)}</td></tr>`).join('')}</tbody><tfoot><tr><th class="product-column">${t('合計')}</th><td></td><td></td>${daily.map(n=>`<td>${value(n)}</td>`).join('')}<td class="total-column">${value(cost?data.costSen:data.quantity)}</td></tr></tfoot></table>`;
   const series=productSeries(data,cost);
   const guides=cost?bestGuides(scores):[];
   renderGuideKey('monthlyGuides',guides);
   monthlyChart=stackChart('monthlyChart',data.days,series,[...series.keys()],cost,undefined,guides);
+}
+function renderHeatKey(id,heat,format){
+  if(!heat.max){$(id).replaceChildren();return;}
+  const single=heat.min===heat.max,levels=single?[0]:[0,1,2,3,4];
+  const swatches='<span class="heat-swatches" aria-hidden="true">'+levels.map(n=>`<i data-heat="${n}"></i>`).join('')+'</span>';
+  $(id).innerHTML=single?swatches+esc(format(heat.min)):`<span>${esc(t('少ない'))} · ${esc(format(heat.min))}</span>${swatches}<span>${esc(t('多い'))} · ${esc(format(heat.max))}</span>`;
 }
 function productSeries(report,cost){
   const groups=new Map();
@@ -289,7 +291,10 @@ function renderCompare(){
     if(!keys.includes(comparison.focus))comparison.focus=null;
     const swatch=k=>`<span class="compare-key" aria-hidden="true" style="background:${productColor(k)}"></span>`;
     $('compareLegend').innerHTML=keys.map(k=>`<button type="button" data-key="${esc(k)}" aria-pressed="false">${swatch(k)}<strong>${esc(k)}</strong> ${esc((groups[0].get(k)||groups[1].get(k)).name)}</button>`).join('');
-    $('compareRows').innerHTML=keys.map(k=>{const [nk,nl]=groups.map(g=>g.get(k)),a=nk?.total||0,b=nl?.total||0;return `<tr data-key="${esc(k)}"><th>${swatch(k)}${esc(k)}<small>${esc((nk||nl).name)}</small></th><td>${esc(format(a))}</td><td>${esc(format(b))}</td><td>${a>b?'+':''}${esc(format(a-b))}</td></tr>`;}).join('');
+    const heat=heatScale(groups.map(g=>Array.from(g.values(),product=>product.total)));
+    renderHeatKey('compareHeatKey',heat,format);
+    const cell=n=>`<td${n?' data-heat="'+heat.level(n)+'"':''}>${esc(format(n))}</td>`;
+    $('compareRows').innerHTML=keys.map(k=>{const [nk,nl]=groups.map(g=>g.get(k)),a=nk?.total||0,b=nl?.total||0;return `<tr data-key="${esc(k)}"><th>${swatch(k)}${esc(k)}<small>${esc((nk||nl).name)}</small></th>${cell(a)}${cell(b)}<td>${a>b?'+':''}${esc(format(a-b))}</td></tr>`;}).join('');
     if(comparison.focus!==null)applyCompareFocus();
   }catch(error){$('compareResult').hidden=true;$('compareStatus').textContent=report(error);}
 }

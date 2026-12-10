@@ -43,8 +43,11 @@ export function monthlyReport(events,month,products=[]){
 }
 
 export function reportHeatScale(report,cost){
+  return heatScale(report.rows.map(row=>cost?row.dailyCost:row.dailyQuantity));
+}
+export function heatScale(valueGroups){
   let min=Infinity,max=0;
-  for(const row of report.rows)for(const n of cost?row.dailyCost:row.dailyQuantity){
+  for(const group of valueGroups)for(const n of group){
     if(n>0){min=Math.min(min,n);max=Math.max(max,n);}
   }
   return {min:max?min:0,max,level:n=>!n?null:min===max?0:Math.round(4*(n-min)/(max-min))};
