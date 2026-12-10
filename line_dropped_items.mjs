@@ -3,7 +3,7 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=period-best-1';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=chart-zoom-1';
 import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,heatScale} from './line_scrap_report.mjs?v=compare-heat-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
@@ -242,6 +242,26 @@ function bestGuides(scores){
 function renderGuideKey(id,guides){
   $(id).innerHTML=guides.map(g=>`<span title="${esc(g.dates.join(', '))}"><i aria-hidden="true" class="${g.dashed?'dashed':''}" style="color:${g.color}"></i>${esc(t(g.label))} ${esc(money(g.sen))}</span>`).join('');
 }
+let zoomSession=null;
+function openChartZoom(id){
+  const dialog=$('chartZoom'),canvas=$(id),chart=window.Chart?.getChart(canvas);
+  if(!chart||dialog.open||zoomSession)return;
+  const comparing=id!=='monthlyChart',name=comparing?(id==='compareNKChart'?'NK':'NL'):lineLabel(state.line);
+  const frame=canvas.parentElement,guide=$(id.replace('Chart','Guides'));
+  const nodes=comparing?[frame,guide,$('compareLegend')]:[frame,guide];
+  // Move the live chart and its keys so touch tooltips, filters and incoming data stay in sync.
+  const slots=nodes.map(node=>{const slot=document.createElement('div');slot.style.height=node.offsetHeight+'px';node.before(slot);return slot;});
+  zoomSession={id,nodes,slots};$('chartZoomTitle').textContent=name+' / '+t('日別推移');
+  $('chartZoomDetail').textContent=$(comparing?'compareMonth':'reportMonth').selectedOptions[0].textContent+' · '+t((comparing?comparison.metric:reportMetric)==='cost'?'金額（円）':'個数');
+  dialog.showModal();$('chartZoomBody').append(...nodes);chart.resize();
+}
+function restoreZoomChart(){
+  if(!zoomSession)return;
+  const {id,nodes,slots}=zoomSession;zoomSession=null;
+  nodes.forEach((node,i)=>slots[i].replaceWith(node));
+  window.Chart?.getChart($(id))?.resize();
+  document.querySelector(`[data-zoom="${id}"]`).focus({preventScroll:true});
+}
 function stackChart(id,days,series,keys,cost,maximum,guides=[]){
   if(!window.Chart)return null;
   const comparing=id!=='monthlyChart';
@@ -262,7 +282,7 @@ function stackChart(id,days,series,keys,cost,maximum,guides=[]){
   }};
   if(guides.length)maximum=Math.max(maximum||0,...guides.map(g=>g.sen/100));
   return new window.Chart($(id),{type:'bar',plugins:guides.length?[guidePlugin]:[],data:{labels:Array.from({length:days},(_,i)=>i+1),datasets},options:{
-    responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),plugins:{tooltip,legend:{display:!comparing,labels:{boxWidth:9,font:{size:10}}}},
+    responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),onClick:()=>openChartZoom(id),plugins:{tooltip,legend:{display:!comparing,labels:{boxWidth:9,font:{size:10}}}},
     scales:{x:{stacked:true,grid:{display:false},ticks:comparing?{maxTicksLimit:12,maxRotation:0}:{}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0},title:{display:comparing,text:t(cost?'金額（円）':'個数')}}}}});
 }
 const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null,focus:null};
@@ -413,6 +433,8 @@ async function copyCatalog(event){
   catch(error){$('copyError').textContent=report(error);}finally{setBusy(false);}
 }
 function bind(){
+  document.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>openChartZoom(button.dataset.zoom)));
+  $('chartZoom').addEventListener('close',restoreZoomChart);
   new ResizeObserver(()=>document.documentElement.style.setProperty('--dock-height',$('controlDock').offsetHeight+'px')).observe($('controlDock'));
   new IntersectionObserver(([entry])=>{
     lineSelectorAboveViewport=!entry.isIntersecting&&entry.boundingClientRect.bottom<=0;

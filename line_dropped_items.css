@@ -62,3 +62,9 @@ dialog{width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding
 [data-heat="0"]{--heat:#c6e7d2}[data-heat="1"]{--heat:#dfeac2}[data-heat="2"]{--heat:#f5e6ae}[data-heat="3"]{--heat:#f6c486}[data-heat="4"]{--heat:#ed9a59}
 :is(.monthly-table,.compare-table) tbody td[data-heat]{background:var(--heat);color:#182b24;font-weight:700;print-color-adjust:exact}
 @media print{#view-history>.compact:has(+.heat-key){display:flex}.heat-swatches i{print-color-adjust:exact}}
+#chartZoom{width:min(1600px,calc(100% - 24px));max-height:calc(100dvh - 16px);overflow:auto}
+#chartZoom .report-chart{height:clamp(210px,65dvh,820px)}
+#chartZoom .best-guides,#chartZoom #compareLegend{margin-top:12px}
+.report-chart canvas{cursor:zoom-in}#chartZoom canvas{cursor:default}
+.trend-main .compact #trendUnit,.compare-charts h3 output{margin-left:auto}.zoom-trigger{margin-left:6px;flex:none}
+@media(max-width:700px){#chartZoom{padding:12px;width:calc(100% - 8px)}#chartZoom .dialog-head h2{font-size:20px}}

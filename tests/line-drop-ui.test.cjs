@@ -91,6 +91,12 @@ const repo=path.resolve(__dirname,'..');
  await p.click('[data-report-metric="cost"]');
  assert.match(await p.locator('#heatKey').innerText(),/[￥¥]/);
  assert.match(await p.locator('#monthlyGuides').innerText(),/先週ベスト.*61\.7/);
+ const plotHeight=await p.locator('#monthlyChart').evaluate(c=>c.clientHeight);
+ await p.locator('#monthlyChart').click({position:{x:85,y:150}});await p.waitForSelector('#chartZoom[open] #monthlyChart');
+ assert(await p.locator('#monthlyChart').evaluate((c,h)=>c.clientHeight>h,plotHeight));
+ assert.match(await p.locator('#chartZoom #monthlyGuides').innerText(),/61\.7/);
+ await p.keyboard.press('Escape');await p.waitForSelector('.trend-main #monthlyChart');
+ assert.equal(await p.locator('#monthlyChart').evaluate(c=>c.clientHeight),plotHeight);
  assert(await p.evaluate(()=>{const c=Chart.getChart('monthlyChart'),ratio=c.currentDevicePixelRatio;
    const y=Math.round(c.scales.y.getPixelForValue(61.7)*ratio);
    const x=Math.ceil(c.chartArea.left*ratio)+2,w=Math.floor(c.chartArea.width*ratio)-4;
@@ -184,7 +190,14 @@ const repo=path.resolve(__dirname,'..');
  assert.notEqual(await p.locator('#compareNKGuides').innerText(),await p.locator('#compareNLGuides').innerText());
  assert(await p.evaluate(()=>{const [nk,nl]=['NK','NL'].map(k=>Chart.getChart('compare'+k+'Chart'));return nk.scales.y.max===nl.scales.y.max&&nk.scales.y.max>=nk.options.scales.y.suggestedMax&&nk.options.scales.y.suggestedMax>=350;}));
  await p.click('[data-compare-metric="quantity"]');assert.equal(await p.locator('#compareNKGuides').innerText(),'');assert.equal(await p.locator('#compareNLGuides').innerText(),'');
- await p.setViewportSize({width:390,height:844});assert(await p.locator('#compareDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));await p.click('#compareDialog [data-close]');
+ await p.setViewportSize({width:390,height:844});assert(await p.locator('#compareDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+ for(const line of ['NK','NL']){
+   await p.click('[data-zoom="compare'+line+'Chart"]');await p.waitForSelector('#chartZoom[open] #compare'+line+'Chart');
+   assert((await p.locator('#chartZoomTitle').innerText()).includes(line));assert(await p.locator('#chartZoom').evaluate(d=>d.scrollWidth<=d.clientWidth));
+   assert(await p.locator('#chartZoom #compareLegend').count());await p.click('#chartZoom [data-close]');
+   await p.waitForSelector('#compareDialog[open] #compare'+line+'Chart');assert.equal(await p.locator('#compareDialog #compareLegend').count(),1);
+ }
+ await p.click('#compareDialog [data-close]');
  assert.deepEqual(errors,[]);console.log('PASS entry, reports, languages, best scores, NK/NL stacked comparison and mobile layouts');
  }finally{await b.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

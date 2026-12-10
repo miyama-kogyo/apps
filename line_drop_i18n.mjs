@@ -1,5 +1,6 @@
 // Japanese source labels are stable keys; product/master data is never translated.
 export const messages={
+  'グラフを拡大':['Enlarge chart','ขยายกราฟ','Ampliar gráfico'],
   '少ない':['Low','น้อย','Baixo'],
   '多い':['High','มาก','Alto'],
   '先週ベスト':['Last week’s best','ค่าต่ำสุดสัปดาห์ที่แล้ว','Melhor da semana passada'],
