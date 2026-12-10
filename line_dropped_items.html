@@ -5,23 +5,23 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=line-buttons-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=header-lines-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <header class="app-header">
     <div class="brand"><img src="assets/miyama-logo.png" alt="MIYAMA"><div><h1>廃却品カウント</h1><span id="connection" role="status">接続中</span></div></div>
+    <div class="header-lines" role="group" aria-label="対象ライン">
+      <label>部署<select id="department" disabled><option value="">読み込み中</option></select></label>
+      <label>生産ライン<select id="line" disabled><option value="">部署を選択</option></select></label>
+      <button class="icon-button" id="copyLink" title="このラインのURLをコピー" aria-label="このラインのURLをコピー"><i data-lucide="link"></i></button>
+    </div>
     <nav aria-label="画面"><button class="tab active" data-view="entry"><i data-lucide="hand"></i>入力</button><button class="tab" data-view="history"><i data-lucide="chart-no-axes-combined"></i>実績</button><button class="tab" data-view="master"><i data-lucide="settings-2"></i>マスター</button></nav>
     <div class="language-control"><i data-lucide="languages"></i><select id="language" aria-label="表示言語"><option value="ja">日本語</option><option value="th">ไทย</option><option value="pt">Português</option><option value="en">English</option></select></div>
   </header>
   <div id="errorBanner" class="error-banner" role="alert" hidden></div>
   <main>
-    <section class="line-toolbar" aria-label="対象ライン">
-      <label>部署<select id="department" disabled><option value="">読み込み中</option></select></label>
-      <label>生産ライン<select id="line" disabled><option value="">部署を選択</option></select></label>
-      <button class="icon-button" id="copyLink" title="このラインのURLをコピー" aria-label="このラインのURLをコピー"><i data-lucide="link"></i></button>
-    </section>
     <div id="lineButtons" role="group" aria-label="ライン切替" hidden></div>
     <section id="view-entry" class="view active">
       <div class="section-heading"><div><p class="eyebrow" id="lineCaption">ライン未選択</p><h2>製品を選択</h2></div><div class="today-mini"><span>本日の記録</span><strong id="todayCount">0<span>個</span></strong><span id="todayCost">¥0</span></div></div>
