@@ -160,6 +160,9 @@ const repo=path.resolve(__dirname,'..');
  await p.setViewportSize({width:1440,height:900});
  await p.click('#openCompare');await p.waitForFunction(()=>!document.getElementById('compareResult').hidden);
  assert.equal(await p.locator('#compareNKTotal').innerText(),'4個');assert.equal(await p.locator('#compareNLTotal').innerText(),'4個');
+ const calendarAxes=await p.evaluate(()=>['NK','NL'].map(line=>Chart.getChart('compare'+line+'Chart').data.labels));
+ assert.deepEqual(calendarAxes[0],calendarAxes[1]);assert.match(calendarAxes[0][0][0],/^\d{1,2}\/1$/);
+ assert.match(calendarAxes[0][0][1],/^[月火水木金土日]$/);
  const drawnTotals=()=>p.evaluate(()=>['NK','NL'].map(line=>{
    const c=Chart.getChart('compare'+line+'Chart'),ctx=c.ctx,draw=ctx.fillText,found=[];
    ctx.fillText=function(value,...args){if(/[個円]$/.test(value))found.push(value);return draw.call(this,value,...args);};

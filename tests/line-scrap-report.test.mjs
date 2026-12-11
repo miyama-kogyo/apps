@@ -1,7 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale} from '../line_scrap_report.mjs';
+import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,comparisonDates} from '../line_scrap_report.mjs';
 const event=(dateKey,quantity,unitCostSen,extra={})=>({serialNo:'6342',productName:'Part',kind:'part',recordType:'scrap',dateKey,quantity,unitCostSen,...extra});
+test('comparison markers follow the Tokyo date and only appear in their own month',()=>{
+  const now=new Date('2027-01-03T15:00:00Z');
+  const jan=comparisonDates('2027-01','ja-JP',now);
+  assert.deepEqual(jan.days[3],{date:'1/4',weekday:'月',marker:'本日'});
+  assert.equal(jan.days[0].marker,'前日');
+  assert.equal(jan.nextMidnight,Date.parse('2027-01-04T15:00:00Z'));
+  const rollover=new Date('2026-12-31T15:00:00Z');
+  assert.equal(comparisonDates('2026-12','ja-JP',rollover).days.at(-1).marker,'前日');
+  assert.deepEqual(comparisonDates('2027-01','ja-JP',rollover).days.filter(d=>d.marker).map(d=>d.marker),['本日']);
+  assert(!comparisonDates('2026-11','ja-JP',rollover).days.some(d=>d.marker));
+});
 test('heat scale uses positive cells across the whole table, independently per metric',()=>{
   const report={rows:[{dailyQuantity:[0,2],dailyCost:[0,900]},{dailyQuantity:[6,10],dailyCost:[500,100]}]};
   const qty=reportHeatScale(report,false),cost=reportHeatScale(report,true);

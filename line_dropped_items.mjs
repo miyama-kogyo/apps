@@ -3,8 +3,8 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=review-totals-1';
-import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,heatScale} from './line_scrap_report.mjs?v=compare-heat-1';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=review-dates-1';
+import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,heatScale,comparisonDates} from './line_scrap_report.mjs?v=review-dates-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
 const auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
@@ -264,7 +264,30 @@ function restoreZoomChart(){
   canvases.forEach(c=>window.Chart?.getChart(c)?.resize());
   document.querySelector(`[data-zoom="${id}"]`).focus({preventScroll:true});
 }
-function dailyTotalsPlugin(report,cost){
+function comparisonDatePlugin(markers){
+  return {id:'comparisonDates',beforeDraw({ctx,chartArea:a,scales:{x}}){
+    if(!a.width||!markers.length)return;
+    ctx.save();ctx.font=`700 ${a.width>=500?16:14}px system-ui,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+    const step=x.getPixelForValue(1)-x.getPixelForValue(0);
+    const badges=markers.map(m=>{
+      const center=x.getPixelForValue(m.i),w=ctx.measureText(m.label).width+12;
+      return {...m,center,w,left:Math.max(a.left,Math.min(a.right-w,center-w/2))};
+    });
+    if(badges.length===2&&badges[0].left+badges[0].w+4>badges[1].left){
+      const [p,n]=badges,width=p.w+4+n.w;
+      p.left=Math.max(a.left,Math.min(a.right-width,(p.center+n.center-width)/2));
+      n.left=p.left+p.w+4;
+    }
+    for(const b of badges){
+      ctx.fillStyle=b.fill;ctx.fillRect(b.center-step/2,a.top,step,a.height);
+      ctx.fillStyle=b.ink;ctx.fillRect(b.center-step/2,a.top,step,3);
+      ctx.beginPath();ctx.moveTo(b.left+b.w/2,23);ctx.lineTo(b.center,31);ctx.lineTo(b.center,a.top);ctx.strokeStyle=b.ink;ctx.lineWidth=1.5;ctx.stroke();
+      ctx.fillRect(b.left,1,b.w,22);ctx.fillStyle='#fff';ctx.fillText(b.label,b.left+b.w/2,12);
+    }
+    ctx.restore();
+  }};
+}
+function dailyTotalsPlugin(report,cost,labelFloor){
   const number=new Intl.NumberFormat(locale(),{maximumFractionDigits:2});
   const labels=report.dailyQuantity.flatMap((q,i)=>{
     if(!q)return [];
@@ -279,9 +302,9 @@ function dailyTotalsPlugin(report,cost){
     for(const item of labels){
       const x=scales.x.getPixelForValue(item.i),top=scales.y.getPixelForValue(item.value);
       const w=ctx.measureText(item.text).width+6,left=Math.max(a.left,Math.min(x-w/2,a.right-w));
-      const near=Math.max(2,top-h-3),neighbors=boxes.filter(b=>left<b.left+b.w+2&&left+w+2>b.left);
+      const near=Math.max(labelFloor,top-h-3),neighbors=boxes.filter(b=>left<b.left+b.w+2&&left+w+2>b.left);
       // Prefer a position just above the bar. Use the nearest free vertical slot for dense days.
-      const slots=[near,2,...neighbors.flatMap(b=>[b.y-h-2,b.y+h+2])].filter(y=>y>=2&&y+h<=a.bottom&&neighbors.every(b=>y+h+1<=b.y||y>=b.y+h+1));
+      const slots=[near,labelFloor,...neighbors.flatMap(b=>[b.y-h-2,b.y+h+2])].filter(y=>y>=labelFloor&&y+h<=a.bottom&&neighbors.every(b=>y+h+1<=b.y||y>=b.y+h+1));
       slots.sort((a,b)=>Math.abs(a-near)-Math.abs(b-near));
       boxes.push({x,top,left,y:slots[0]??near,w,text:item.text});
     }
@@ -296,11 +319,15 @@ function dailyTotalsPlugin(report,cost){
     ctx.restore();
   }};
 }
-function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null){
+function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null,calendar=null){
   if(!window.Chart)return null;
   const comparing=id!=='monthlyChart';
+  const labels=calendar?calendar.days.map(d=>[d.date,d.weekday]):Array.from({length:days},(_,i)=>i+1);
+  const markers=calendar?calendar.days.flatMap((d,i)=>d.marker?[{i,label:t(d.marker)+' '+d.date+' ('+d.weekday+')',ink:d.marker==='本日'?'#125ba0':'#88500e',fill:d.marker==='本日'?'#e2f1ff':'#fff0d7'}]:[]):[];
+  if(comparing)$(id).setAttribute('aria-label',[id==='compareNKChart'?'NK':'NL',t('日別推移'),...markers.map(m=>m.label)].join(' / '));
   const datasets=keys.flatMap((key,i)=>{const g=series.get(key);return g?[{productKey:key,label:key+' '+g.name,data:g.values.map(v=>cost?v/100:v),backgroundColor:comparing?productColor(key):chartColor(i),maxBarThickness:28}]:[];});
   const tooltip=comparing?{mode:'index',intersect:false,filter:item=>item.parsed.y!==0,callbacks:{
+    title:items=>{const d=calendar.days[items[0]?.dataIndex];return d?[(d.marker?t(d.marker)+' ':'')+d.date+' ('+d.weekday+')']:[];},
     label:item=>item.dataset.label+': '+(cost?money(Math.round(item.parsed.y*100)):count(item.parsed.y)),
     footer:items=>{const total=items.reduce((n,i)=>n+(cost?Math.round(i.parsed.y*100):i.parsed.y),0);return t('合計')+': '+(cost?money(total):count(total));}
   }}:{};
@@ -316,13 +343,13 @@ function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null)
   }};
   if(guides.length)maximum=Math.max(maximum||0,...guides.map(g=>g.sen/100));
   const plugins=guides.length?[guidePlugin]:[];
-  if(dailyReport)plugins.push(dailyTotalsPlugin(dailyReport,cost));
-  return new window.Chart($(id),{type:'bar',plugins,data:{labels:Array.from({length:days},(_,i)=>i+1),datasets},options:{
-    layout:{padding:{top:dailyReport?35:0}},
+  if(dailyReport)plugins.push(comparisonDatePlugin(markers),dailyTotalsPlugin(dailyReport,cost,markers.length?32:2));
+  return new window.Chart($(id),{type:'bar',plugins,data:{labels,datasets},options:{
+    layout:{padding:{top:markers.length?67:dailyReport?35:0}},
     responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),onClick:()=>openChartZoom(id),plugins:{tooltip,legend:{display:!comparing,labels:{boxWidth:9,font:{size:10}}}},
-    scales:{x:{stacked:true,grid:{display:false},ticks:comparing?{maxTicksLimit:12,maxRotation:0}:{}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0},title:{display:comparing,text:t(cost?'金額（円）':'個数')}}}}});
+    scales:{x:{stacked:true,grid:{display:false},ticks:comparing?{maxTicksLimit:12,maxRotation:0,autoSkipPadding:6,color:'#324249',font:{size:13,weight:'600'}}:{}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0},title:{display:comparing,text:t(cost?'金額（円）':'個数')}}}}});
 }
-const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null,focus:null};
+const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null,focus:null,dayTimer:0,refreshAt:0};
 function applyCompareFocus(){
   for(const btn of $('compareLegend').querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.dataset.key===comparison.focus));
   for(const row of $('compareRows').rows)row.classList.toggle('is-selected',row.dataset.key===comparison.focus);
@@ -336,6 +363,9 @@ function renderCompare(){
     const cost=comparison.metric==='cost',format=cost?money:count;
     const lineRows=comparison.ids.map(id=>comparison.rows.filter(r=>r.catalogId===id));
     const reports=lineRows.map(rows=>monthlyReport(rows,$('compareMonth').value));
+    const calendar=comparisonDates($('compareMonth').value,locale());
+    clearTimeout(comparison.dayTimer);comparison.refreshAt=calendar.nextMidnight;
+    comparison.dayTimer=setTimeout(()=>{if($('compareDialog').open)renderCompare();},Math.max(1,calendar.nextMidnight-Date.now()));
     const guides=lineRows.map(rows=>cost?bestGuides(priorBestScores(rows)):[]);
     const groups=reports.map(r=>productSeries(r,cost)),keys=[...new Set(groups.flatMap(g=>[...g.keys()]))].sort((a,b)=>a.localeCompare(b,locale(),{numeric:true}));
     const max=Math.max(1,...reports.flatMap(r=>cost?r.dailyCost.map(v=>v/100):r.dailyQuantity),...guides.flat().map(g=>g.sen/100));
@@ -343,7 +373,7 @@ function renderCompare(){
     for(const [i,line] of ['NK','NL'].entries()){
       $('compare'+line+'Total').textContent=format(cost?reports[i].costSen:reports[i].quantity);
       renderGuideKey('compare'+line+'Guides',guides[i]);
-      comparison.charts.push(stackChart('compare'+line+'Chart',reports[i].days,groups[i],keys,cost,max,guides[i],reports[i]));
+      comparison.charts.push(stackChart('compare'+line+'Chart',reports[i].days,groups[i],keys,cost,max,guides[i],reports[i],calendar));
     }
     if(!keys.includes(comparison.focus))comparison.focus=null;
     const swatch=k=>`<span class="compare-key" aria-hidden="true" style="background:${productColor(k)}"></span>`;
@@ -493,7 +523,8 @@ function bind(){
   $('reportMonth').addEventListener('change',renderHistory);$('refreshHistory').addEventListener('click',renderHistory);
   $('openCompare').addEventListener('click',openComparison);$('compareMonth').addEventListener('change',renderCompare);
   $('compareLegend').addEventListener('click',event=>{const btn=event.target.closest('button[data-key]');if(!btn)return;comparison.focus=comparison.focus===btn.dataset.key?null:btn.dataset.key;applyCompareFocus();});
-  $('compareDialog').addEventListener('close',()=>{comparison.stop?.();comparison.stop=null;comparison.rows=null;clearCompareCharts();});
+  $('compareDialog').addEventListener('close',()=>{clearTimeout(comparison.dayTimer);comparison.stop?.();comparison.stop=null;comparison.rows=null;clearCompareCharts();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('compareDialog').open&&Date.now()>=comparison.refreshAt)renderCompare();});
   document.querySelectorAll('[data-compare-metric]').forEach(b=>b.addEventListener('click',()=>{comparison.metric=b.dataset.compareMetric;document.querySelectorAll('[data-compare-metric]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));renderCompare();}));
   document.querySelectorAll('[data-report-metric]').forEach(button=>button.addEventListener('click',()=>{reportMetric=button.dataset.reportMetric;document.querySelectorAll('[data-report-metric]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));renderHistory();}));
   $('exportReport').addEventListener('click',exportReport);$('printReport').addEventListener('click',()=>{if(currentReport&&state.eventsReady)window.print();});

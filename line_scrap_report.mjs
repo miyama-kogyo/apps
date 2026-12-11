@@ -23,6 +23,20 @@ export function monthRange(month){
   return {year,month:m,days,from:month+'-01',to:month+'-'+String(days).padStart(2,'0')};
 }
 
+const tokyoDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
+export function comparisonDates(month,language,now=new Date()){
+  const range=monthRange(month),today=tokyoDay.format(now),prev=new Date(today+'T00:00:00Z');
+  do{prev.setUTCDate(prev.getUTCDate()-1);}while([0,6].includes(prev.getUTCDay()));
+  const previous=prev.toISOString().slice(0,10);
+  const fmt=opts=>new Intl.DateTimeFormat(language,{timeZone:'UTC',calendar:'gregory',...opts});
+  const md=fmt({month:'numeric',day:'numeric'}),wd=fmt({weekday:'short'});
+  const days=Array.from({length:range.days},(_,i)=>{
+    const key=month+'-'+String(i+1).padStart(2,'0'),d=new Date(key+'T00:00:00Z');
+    return {date:md.format(d),weekday:wd.format(d),marker:key===today?'本日':key===previous?'前日':null};
+  });
+  return {days,nextMidnight:Date.parse(today+'T00:00:00+09:00')+86400000};
+}
+
 export function monthlyReport(events,month,products=[]){
   const range=monthRange(month),rows=new Map(),dailyQuantity=Array(range.days).fill(0),dailyCost=Array(range.days).fill(0);
   const makeRow=p=>({serialNo:serialKey(p.serialNo),name:p.productName??p.name??'',kind:p.kind,unitCostSen:p.unitCostSen,photo:p.photo,dailyQuantity:Array(range.days).fill(0),dailyCost:Array(range.days).fill(0),quantity:0,costSen:0});
