@@ -1,5 +1,6 @@
 // Japanese source labels are stable keys; product/master data is never translated.
 export const messages={
+  '{amount}円':['{amount} JPY','{amount} เยน','{amount} JPY'],
   'グラフを拡大':['Enlarge chart','ขยายกราฟ','Ampliar gráfico'],
   '少ない':['Low','น้อย','Baixo'],
   '多い':['High','มาก','Alto'],

@@ -3,7 +3,7 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=chart-zoom-1';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=review-totals-1';
 import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,heatScale} from './line_scrap_report.mjs?v=compare-heat-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
@@ -264,7 +264,39 @@ function restoreZoomChart(){
   canvases.forEach(c=>window.Chart?.getChart(c)?.resize());
   document.querySelector(`[data-zoom="${id}"]`).focus({preventScroll:true});
 }
-function stackChart(id,days,series,keys,cost,maximum,guides=[]){
+function dailyTotalsPlugin(report,cost){
+  const number=new Intl.NumberFormat(locale(),{maximumFractionDigits:2});
+  const labels=report.dailyQuantity.flatMap((q,i)=>{
+    if(!q)return [];
+    const value=cost?report.dailyCost[i]/100:q;
+    return [{i,value,text:cost?t('{amount}円',{amount:number.format(value)}):count(number.format(q))}];
+  });
+  return {id:'dailyStackTotals',afterDatasetsDraw(chart){
+    const {ctx,chartArea:a,scales}=chart;if(!a.width||!a.height)return;
+    const size=chart.width<450?16:chart.canvas.closest('#chartZoom')?24:20;
+    ctx.save();ctx.font=`700 ${size}px system-ui,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+    const boxes=[],h=size+4;
+    for(const item of labels){
+      const x=scales.x.getPixelForValue(item.i),top=scales.y.getPixelForValue(item.value);
+      const w=ctx.measureText(item.text).width+6,left=Math.max(a.left,Math.min(x-w/2,a.right-w));
+      const near=Math.max(2,top-h-3),neighbors=boxes.filter(b=>left<b.left+b.w+2&&left+w+2>b.left);
+      // Prefer a position just above the bar. Use the nearest free vertical slot for dense days.
+      const slots=[near,2,...neighbors.flatMap(b=>[b.y-h-2,b.y+h+2])].filter(y=>y>=2&&y+h<=a.bottom&&neighbors.every(b=>y+h+1<=b.y||y>=b.y+h+1));
+      slots.sort((a,b)=>Math.abs(a-near)-Math.abs(b-near));
+      boxes.push({x,top,left,y:slots[0]??near,w,text:item.text});
+    }
+    for(const b of boxes){
+      if(Math.abs(b.y+h+3-b.top)<4)continue;
+      ctx.beginPath();ctx.strokeStyle='#59666a';ctx.lineWidth=1;ctx.moveTo(b.x,b.top);ctx.lineTo(b.x,b.y+h/2);ctx.stroke();
+    }
+    for(const b of boxes){
+      ctx.fillStyle='rgba(255,255,255,0.94)';ctx.fillRect(b.left,b.y,b.w,h);
+      ctx.fillStyle='#172a30';ctx.fillText(b.text,b.left+b.w/2,b.y+h/2);
+    }
+    ctx.restore();
+  }};
+}
+function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null){
   if(!window.Chart)return null;
   const comparing=id!=='monthlyChart';
   const datasets=keys.flatMap((key,i)=>{const g=series.get(key);return g?[{productKey:key,label:key+' '+g.name,data:g.values.map(v=>cost?v/100:v),backgroundColor:comparing?productColor(key):chartColor(i),maxBarThickness:28}]:[];});
@@ -283,7 +315,10 @@ function stackChart(id,days,series,keys,cost,maximum,guides=[]){
     ctx.restore();
   }};
   if(guides.length)maximum=Math.max(maximum||0,...guides.map(g=>g.sen/100));
-  return new window.Chart($(id),{type:'bar',plugins:guides.length?[guidePlugin]:[],data:{labels:Array.from({length:days},(_,i)=>i+1),datasets},options:{
+  const plugins=guides.length?[guidePlugin]:[];
+  if(dailyReport)plugins.push(dailyTotalsPlugin(dailyReport,cost));
+  return new window.Chart($(id),{type:'bar',plugins,data:{labels:Array.from({length:days},(_,i)=>i+1),datasets},options:{
+    layout:{padding:{top:dailyReport?35:0}},
     responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),onClick:()=>openChartZoom(id),plugins:{tooltip,legend:{display:!comparing,labels:{boxWidth:9,font:{size:10}}}},
     scales:{x:{stacked:true,grid:{display:false},ticks:comparing?{maxTicksLimit:12,maxRotation:0}:{}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0},title:{display:comparing,text:t(cost?'金額（円）':'個数')}}}}});
 }
@@ -308,7 +343,7 @@ function renderCompare(){
     for(const [i,line] of ['NK','NL'].entries()){
       $('compare'+line+'Total').textContent=format(cost?reports[i].costSen:reports[i].quantity);
       renderGuideKey('compare'+line+'Guides',guides[i]);
-      comparison.charts.push(stackChart('compare'+line+'Chart',reports[i].days,groups[i],keys,cost,max,guides[i]));
+      comparison.charts.push(stackChart('compare'+line+'Chart',reports[i].days,groups[i],keys,cost,max,guides[i],reports[i]));
     }
     if(!keys.includes(comparison.focus))comparison.focus=null;
     const swatch=k=>`<span class="compare-key" aria-hidden="true" style="background:${productColor(k)}"></span>`;

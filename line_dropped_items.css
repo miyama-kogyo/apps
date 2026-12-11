@@ -70,3 +70,9 @@ dialog{width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding
 .report-chart canvas{cursor:zoom-in}#chartZoom canvas{cursor:default}
 .trend-main .compact #trendUnit,.compare-charts h3 output{margin-left:auto}.zoom-trigger{margin-left:6px;flex:none}
 @media(max-width:700px){#chartZoom{padding:12px;width:calc(100% - 8px)}#chartZoom .dialog-head h2{font-size:20px}}
+#compareDialog{width:min(1840px,calc(100% - 16px))}
+#compareDialog .report-chart{height:clamp(350px,49dvh,590px)}
+#chartZoom:has(.compare-charts){width:calc(100% - 12px)}
+#chartZoom .compare-charts .report-chart{height:clamp(400px,71dvh,960px)}
+.compare-charts h3,.compare-charts output{font-size:24px}
+@media(max-width:700px){#compareDialog .report-chart{height:320px}#chartZoom .compare-charts .report-chart{height:clamp(360px,48dvh,560px)}}
