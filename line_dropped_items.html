@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=linked-pies-1">
+  <link rel="manifest" href="./line-scrap.webmanifest">
+  <link rel="apple-touch-icon" href="./assets/abn-notify-icon.png">
+  <link rel="stylesheet" href="line_dropped_items.css?v=push-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -18,7 +20,7 @@
       <button class="icon-button" id="copyLink" title="このラインのURLをコピー" aria-label="このラインのURLをコピー"><i data-lucide="link"></i></button>
     </div>
     <nav aria-label="画面"><button class="tab active" data-view="entry"><i data-lucide="hand"></i>入力</button><button class="tab" data-view="history"><i data-lucide="chart-no-axes-combined"></i>実績</button><button class="tab" data-view="master"><i data-lucide="settings-2"></i>マスター</button></nav>
-    <div class="language-control"><i data-lucide="languages"></i><select id="language" aria-label="表示言語"><option value="ja">日本語</option><option value="th">ไทย</option><option value="pt">Português</option><option value="en">English</option></select></div>
+    <div class="language-control"><button id="openPush" type="button" class="icon-button" title="廃却品の通知" aria-label="廃却品の通知" aria-haspopup="dialog" disabled><i data-lucide="bell"></i></button><select id="language" aria-label="表示言語"><option value="ja">日本語</option><option value="th">ไทย</option><option value="pt">Português</option><option value="en">English</option></select></div>
   </header>
   <div id="errorBanner" class="error-banner" role="alert" hidden></div>
   <main>
@@ -96,5 +98,19 @@
       <section id="dayNL" aria-labelledby="daySummaryNL"></section>
     </div>
   </dialog>
-  <script type="module" src="line_dropped_items.mjs?v=cost-first-1"></script>
+  <dialog id="pushDialog" aria-labelledby="pushTitle">
+    <div class="dialog-head"><h2 id="pushTitle">廃却品の通知</h2><button class="icon-button" data-close="pushDialog" title="閉じる" aria-label="閉じる"><i data-lucide="x"></i></button></div>
+    <p id="pushStatus" role="status"></p>
+    <fieldset id="pushFields">
+      <legend>この端末で受け取るライン</legend>
+      <input type="search" id="pushSearch" placeholder="部署・ライン名で検索" aria-label="部署・ライン名で検索">
+      <div id="pushLines"></div>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary" id="pushRemove" hidden>通知をオフ</button>
+        <button type="button" class="button secondary" id="pushTest" hidden>テスト送信</button>
+        <button type="button" class="button primary" id="pushSave"></button>
+      </div>
+    </fieldset>
+  </dialog>
+  <script type="module" src="line_dropped_items.mjs?v=push-1"></script>
 </body></html>

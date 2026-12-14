@@ -1,0 +1,17 @@
+{
+  "name": "ライン廃却品管理 | MIYAMA",
+  "short_name": "廃却品",
+  "id": "./line_dropped_items.html",
+  "scope": "./line_dropped_items.html",
+  "start_url": "./line_dropped_items.html",
+  "display": "standalone",
+  "theme_color": "#202c2e",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./assets/abn-notify-icon.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    }
+  ]
+}

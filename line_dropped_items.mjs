@@ -3,7 +3,8 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=daily-pie-1';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=push-1';
+import {setupNotifications} from './line_scrap_notifications.mjs?v=push-1';
 import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,heatScale,comparisonDates} from './line_scrap_report.mjs?v=review-dates-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
@@ -673,6 +674,8 @@ async function boot(){
     renderDepartments();$('department').disabled=false;renderLineOptions();
     const preferred=new URLSearchParams(location.search).get('line')||localStorage.getItem('miyama.line-drop.line'),line=state.lines.find(item=>item.id===preferred);
     if(line){$('department').value=line.department;renderLineOptions(line.id);selectLine();}
+    if(line&&new URLSearchParams(location.search).get('view')==='history')showView('history');
+    setupNotifications({auth,lines:state.lines,selectedLine:()=>state.line,t});
     setConnection('接続済み');if(!state.lines.length)banner(t('異常履歴アプリのラインマスターにラインを登録してください'));
   }catch(error){setConnection('接続できません');banner(report(error));}
 }
