@@ -58,7 +58,7 @@ async function saveShortcuts(event){
   catch(error){$('lineButtonError').textContent=report(error);}
   finally{setBusy(false);$('lineButtonFields').disabled=false;$('saveLineButtons').disabled=false;}
 }
-let monthlyChart=null,reportMetric='quantity',currentReport=null;
+let monthlyChart=null,reportMetric='cost',currentReport=null;
 function toast(message,error=false,values={}){state.toast={message,values};$('toast').textContent=t(message,values);$('toast').className=`toast${error?' error':''}`;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5000);}
 function banner(message=''){$('errorBanner').hidden=!message;$('errorBanner').textContent=message;}
 function report(error){console.error(error);return t(error.code==='permission-denied'?'アクセス権を確認できません。管理者へ連絡してください。':error.message||'通信状況を確認して再度お試しください');}
@@ -364,7 +364,7 @@ function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null,
     responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),onClick:comparing?null:()=>openChartZoom(id),plugins:{tooltip,legend:{display:!comparing,labels:{boxWidth:9,font:{size:10}}}},
     scales:{x:{stacked:true,grid:{display:false},ticks:comparing?{maxTicksLimit:12,maxRotation:0,autoSkipPadding:6,color:'#324249',font:{size:13,weight:'600'}}:{}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0},title:{display:comparing,text:t(cost?'金額（円）':'個数')}}}}});
 }
-const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null,focus:null,dayTimer:0,refreshAt:0};
+const comparison={stop:null,rows:null,metric:reportMetric,charts:[],ids:null,focus:null,dayTimer:0,refreshAt:0};
 const dayCharts=[];
 const dayResize=new ResizeObserver(()=>dayCharts.forEach(drawDayLinks));
 function clearDayCharts(){

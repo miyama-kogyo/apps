@@ -38,8 +38,8 @@
     </section>
     <section id="view-history" class="view">
       <div class="section-heading"><div><p id="reportCaption" class="eyebrow"></p><h2>廃却品月次集計</h2></div><button id="refreshHistory" class="icon-button" aria-label="実績を再表示" title="実績を再表示"><i data-lucide="refresh-cw"></i></button></div>
-      <div class="history-filters"><label>対象月<select id="reportMonth" required></select></label><div class="segments" aria-label="集計単位"><button data-report-metric="quantity" aria-pressed="true">個数</button><button data-report-metric="cost" aria-pressed="false">金額（円）</button></div><button id="openCompare" class="button secondary" hidden><i data-lucide="chart-column-stacked"></i>NK・NL比較</button><div class="actions"><button id="exportReport" class="icon-button" title="CSV出力" aria-label="CSV出力"><i data-lucide="download"></i></button><button id="printReport" class="icon-button" title="印刷" aria-label="印刷"><i data-lucide="printer"></i></button></div></div>
-      <div class="metrics"><div><span>廃却品数</span><strong id="historyQuantity">0個</strong></div><div><span>廃却金額</span><strong id="historyCost">¥0</strong></div><div><span>登録件数</span><strong id="historyRecords">0件</strong></div></div>
+      <div class="history-filters"><label>対象月<select id="reportMonth" required></select></label><div class="segments" aria-label="集計単位"><button data-report-metric="cost" aria-pressed="true">金額（円）</button><button data-report-metric="quantity" aria-pressed="false">個数</button></div><button id="openCompare" class="button secondary" hidden><i data-lucide="chart-column-stacked"></i>NK・NL比較</button><div class="actions"><button id="exportReport" class="icon-button" title="CSV出力" aria-label="CSV出力"><i data-lucide="download"></i></button><button id="printReport" class="icon-button" title="印刷" aria-label="印刷"><i data-lucide="printer"></i></button></div></div>
+      <div class="metrics"><div><span>廃却金額</span><strong id="historyCost">¥0</strong></div><div><span>廃却品数</span><strong id="historyQuantity">0個</strong></div><div><span>登録件数</span><strong id="historyRecords">0件</strong></div></div>
       <div class="trend-layout">
         <aside class="prior-loss"><h3>期間ベスト</h3><dl>
           <div><dt>先週</dt><dd id="priorWeekCost">--</dd><dd class="muted" id="priorWeekPeriod"></dd></div>
@@ -74,7 +74,7 @@
   </form></dialog>
   <dialog id="compareDialog" aria-labelledby="compareTitle">
     <div class="dialog-head"><h2 id="compareTitle">NK・NL比較</h2><button class="icon-button" data-close="compareDialog" aria-label="閉じる"><i data-lucide="x"></i></button></div>
-    <div class="history-filters"><label>対象月<select id="compareMonth"></select></label><div class="segments"><button data-compare-metric="quantity" aria-pressed="true">個数</button><button data-compare-metric="cost" aria-pressed="false">金額（円）</button></div></div>
+    <div class="history-filters"><label>対象月<select id="compareMonth"></select></label><div class="segments"><button data-compare-metric="cost" aria-pressed="true">金額（円）</button><button data-compare-metric="quantity" aria-pressed="false">個数</button></div></div>
     <p id="compareStatus" role="status"></p>
     <div id="compareResult" hidden><div class="compare-charts">
       <section><h3>NK <output id="compareNKTotal"></output><button type="button" class="icon-button zoom-trigger" data-zoom="compareNKChart" aria-haspopup="dialog" aria-label="グラフを拡大" title="グラフを拡大"><i data-lucide="maximize-2"></i></button></h3><div class="report-chart"><canvas id="compareNKChart" aria-describedby="compareNKGuides"></canvas></div><div id="compareNKGuides" class="best-guides"></div></section>
@@ -96,5 +96,5 @@
       <section id="dayNL" aria-labelledby="daySummaryNL"></section>
     </div>
   </dialog>
-  <script type="module" src="line_dropped_items.mjs?v=linked-pies-1"></script>
+  <script type="module" src="line_dropped_items.mjs?v=cost-first-1"></script>
 </body></html>
