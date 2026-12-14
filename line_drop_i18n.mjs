@@ -1,5 +1,8 @@
 // Japanese source labels are stable keys; product/master data is never translated.
 export const messages={
+  '廃却の内訳':['Scrap breakdown','รายละเอียดของเสีย','Detalhamento do refugo'],
+  '対象日':['Date','วันที่','Data'],
+  '廃却の登録はありません':['No scrap recorded','ไม่มีรายการของเสีย','Nenhum refugo registrado'],
   '前日':['Previous day','วันก่อนหน้า','Dia anterior'],
   '{amount}円':['{amount} JPY','{amount} เยน','{amount} JPY'],
   'グラフを拡大':['Enlarge chart','ขยายกราฟ','Ampliar gráfico'],
