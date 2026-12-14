@@ -1,9 +1,13 @@
+self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));
 self.addEventListener('push',event=>{
   const data=event.data?.json();
   if(!data?.tag?.startsWith('scrap-'))return;
-  event.waitUntil(self.registration.showNotification(data.title,{
-    body:data.body,tag:data.tag,icon:'./assets/abn-notify-icon.png',data:{line:data.line}
-  }));
+  const base={body:data.body,tag:data.tag,icon:'./assets/abn-notify-icon.png',data:{line:data.line}};
+  const show=options=>self.registration.showNotification(data.title,options);
+  // Compact banners may display only the icon, even when the expanded image is supported.
+  event.waitUntil(data.image
+    ?show({...base,icon:data.image,image:data.image}).catch(()=>show(base))
+    :show(base));
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();

@@ -15,6 +15,26 @@ function subscriptionOf(input) {
   } catch {return null;}
 }
 
+function productImage(row) {
+  const raw=row?.photo?.url;
+  if(typeof raw!=='string'||raw.length>1500)return;
+  try {
+    const url=new URL(raw);
+    if(url.origin!=='https://firebasestorage.googleapis.com'||url.username||url.password||
+       !decodeURIComponent(url.pathname).startsWith('/v0/b/abnreport-fd733.firebasestorage.app/o/dropped-items/')||
+       url.searchParams.get('alt')!=='media')return;
+    return url.href;
+  } catch {return;}
+}
+
+function withProductImage(notice,product) {
+  const image=productImage(product);
+  if(!image)return notice;
+  const rich={...notice,image};
+  // Allow for Web Push encryption overhead; never lose a notification over a long download URL.
+  return Buffer.byteLength(JSON.stringify(rich))<=3900?rich:notice;
+}
+
 function noticeFor(id,receipt,rows) {
   if (!rows.length || rows.length !== receipt.recordCount || !validLine(receipt.catalogId)) return null;
   const {department,lineName} = rows[0];
@@ -27,9 +47,13 @@ function noticeFor(id,receipt,rows) {
     qty += row.quantity;
     sen += row.quantity * row.unitCostSen;
   }
-  const parts=rows.slice(0,2).map(r=>r.serialNo+' × '+r.quantity).join('、');
-  return {title:department+' / '+lineName+'｜廃却品登録',
+  const loss=row=>row.quantity*row.unitCostSen;
+  const ranked=rows.slice().sort((a,b)=>loss(b)-loss(a));
+  const featured=ranked.find(productImage);
+  const shown=featured?[featured,...ranked.filter(row=>row!==featured)]:rows;
+  const parts=shown.slice(0,2).map(r=>r.serialNo+' × '+r.quantity).join('、');
+  return withProductImage({title:department+' / '+lineName+'｜廃却品登録',
     body:(sen/100).toLocaleString('ja-JP',{maximumFractionDigits:2})+'円・合計'+qty+'個\n'+parts+(rows.length>2?' ほか'+(rows.length-2)+'品目':''),
-    line:receipt.catalogId,tag:'scrap-'+id};
+    line:receipt.catalogId,tag:'scrap-'+id},featured);
 }
-module.exports={hash,validLine,subscriptionOf,noticeFor};
+module.exports={hash,validLine,subscriptionOf,noticeFor,productImage,withProductImage};

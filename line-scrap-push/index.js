@@ -4,7 +4,7 @@ const {defineSecret} = require('firebase-functions/params');
 const {initializeApp} = require('firebase-admin/app');
 const {getFirestore,FieldValue} = require('firebase-admin/firestore');
 const push = require('web-push');
-const {hash,validLine,subscriptionOf,noticeFor} = require('./notice');
+const {hash,validLine,subscriptionOf,noticeFor,productImage,withProductImage} = require('./notice');
 
 initializeApp();
 const db=getFirestore();
@@ -45,7 +45,11 @@ exports.lineScrapSettings=onCall({...options,cors:['https://miyama-kogyo.github.
     throw new HttpsError('invalid-argument','Invalid settings');
   });
   if(action==='test'){
-    try{await send(subscription,{title:'廃却品カウント',body:'テスト通知',tag:'scrap-test',line:result.lines[0]});}
+    const line=result.lines[0];
+    const catalog=await db.collection('lineDropCatalogs').doc(line).get();
+    const product=catalog.get('products')?.find(item=>item.active!==false&&productImage(item));
+    const body=product?'テスト通知｜'+product.serialNo:'テスト通知';
+    try{await send(subscription,withProductImage({title:'廃却品カウント',body,tag:'scrap-test',line},product));}
     catch{throw new HttpsError('unavailable','Push delivery failed');}
   }
   return result;
