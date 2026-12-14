@@ -80,14 +80,37 @@ dialog{width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding
 #chartZoom .compare-charts canvas{cursor:pointer}
 .previous-loss{display:flex;align-items:center;justify-content:end;flex-wrap:wrap;gap:1px 10px;font:inherit;color:#824408;background:transparent;border:0;padding:3px 5px;line-height:1.15}
 .previous-loss small{font-size:14px}.previous-loss:hover{text-decoration:underline}
-#dayBreakdown{width:min(1160px,calc(100% - 20px));padding:0 24px 20px}
-#dayBreakdown .dialog-head{position:sticky;top:0;z-index:1;background:white;padding:16px 0;margin:0}
-.day-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:0 0 14px;border-bottom:1px solid var(--line)}
-.day-toolbar select{width:auto;max-width:100%}#daySummary{font-size:22px;font-variant-numeric:tabular-nums}
-.day-layout{display:grid;grid-template-columns:minmax(0,39%) minmax(0,1fr);gap:24px;align-items:start}
-#dayPieFrame{position:sticky;top:84px;height:clamp(240px,48dvh,440px);margin-top:18px}
-#dayProducts{min-width:0}.day-product{display:grid;grid-template-columns:92px minmax(0,1fr) auto;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-.day-product img,.day-product .missing{width:92px;height:76px;object-fit:contain;background:#f3f5f4}
+#dayBreakdown{width:min(2000px,calc(100% - 16px));max-width:none;padding:0}
+#dayBreakdown .dialog-head{position:sticky;top:0;z-index:2;background:white;padding:12px 18px;margin:0;border-bottom:1px solid var(--line)}
+#dayPicker{width:auto;max-width:50%;margin-right:auto;font-size:18px;font-weight:700}
+.day-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.day-pair section{container-type:inline-size;display:flex;flex-direction:column;padding:0 14px 12px}
+#dayNL{border-left:1px solid var(--line)}
+.day-pair h3{display:flex;align-items:baseline;gap:14px;padding:10px 0;font-size:26px;font-variant-numeric:tabular-nums;margin:0;border-bottom:1px solid var(--line)}
+.day-pair h3 span{font-size:18px;color:var(--muted);margin-left:auto}
+.day-diagram{position:relative;display:grid;grid-template-columns:29% 32% 29%;justify-content:space-between;align-items:center;flex:1;padding-top:10px}
+.day-wheel{position:relative;width:100%;aspect-ratio:1;display:grid;place-items:center;min-width:0}
+.day-links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.day-side{display:grid;gap:8px;min-width:0}
+.day-product{display:flex;align-items:center;gap:8px;min-width:0;font-size:17px;line-height:1.26;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.day-left .day-product{flex-direction:row-reverse;text-align:right}
+.day-product img,.day-product .missing{width:40%;flex:none;aspect-ratio:1;object-fit:contain;background:#f4f6f6;border:2px solid var(--key);border-radius:6px}
 .day-product .missing{display:grid;place-items:center;text-align:center;font-size:12px;color:var(--muted)}
-.day-product strong{font-size:20px}.day-product small{display:block;margin-top:4px;font-size:14px;color:var(--muted)}.day-amount{text-align:right;font-variant-numeric:tabular-nums}
-@media(max-width:760px){#dayBreakdown{padding:0 12px 12px}.day-layout{grid-template-columns:minmax(0,1fr);gap:4px}#dayPieFrame{position:relative;top:0;height:230px}.day-product{grid-template-columns:64px minmax(0,1fr) minmax(74px,auto);gap:7px}.day-product img,.day-product .missing{width:64px;height:62px}.day-product strong,#daySummary{font-size:16px}.day-product small{font-size:12px}}
+.day-product small{display:block;font-size:13px;color:var(--muted)}
+.day-product b{display:block;margin-top:3px}
+@container(max-width:700px){
+  .day-product{font-size:15px;gap:5px}.day-product small{font-size:12px}
+  .day-product img,.day-product .missing{width:36%}
+}
+@container(max-width:530px){
+  .day-pair h3{font-size:20px;gap:8px}.day-pair h3 span{font-size:15px}
+  .day-product,.day-left .day-product{flex-direction:column;align-items:center;text-align:center;font-size:14px;gap:2px}
+  .day-product img,.day-product .missing{width:min(72px,100%)}
+  .day-side{gap:14px}
+}
+@media(max-width:920px){
+  .day-pair{grid-template-columns:minmax(0,1fr)}#dayNL{border-left:0;border-top:2px solid var(--line)}
+  #dayBreakdown .dialog-head{padding:8px;gap:6px}#dayBreakdown .dialog-head h2{font-size:16px}
+  #dayPicker{padding:4px;font-size:14px}#dayBreakdown .icon-button{flex:none}
+  .day-pair section{padding:0 8px 12px}
+}

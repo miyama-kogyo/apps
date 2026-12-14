@@ -356,7 +356,7 @@ function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null,
       const hit=hitAreas.find(b=>x>=b.left&&x<=b.left+b.w&&y>=b.y&&y<=b.y+b.h);
       if(!hit&&(x<a.left||x>a.right||y<a.top||y>chart.scales.x.bottom))return;
       const index=hit?.i??chart.scales.x.getValueForPixel(x);
-      if(calendar.days[index])openDayBreakdown(id==='compareNKChart'?'NK':'NL',index);
+      if(calendar.days[index])openDayBreakdown(index);
     }});
   }
   return new window.Chart($(id),{type:'bar',plugins,data:{labels,datasets},options:{
@@ -365,21 +365,29 @@ function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null,
     scales:{x:{stacked:true,grid:{display:false},ticks:comparing?{maxTicksLimit:12,maxRotation:0,autoSkipPadding:6,color:'#324249',font:{size:13,weight:'600'}}:{}},y:{stacked:true,beginAtZero:true,suggestedMax:maximum,ticks:cost?{}:{precision:0},title:{display:comparing,text:t(cost?'金額（円）':'個数')}}}}});
 }
 const comparison={stop:null,rows:null,metric:'quantity',charts:[],ids:null,focus:null,dayTimer:0,refreshAt:0};
-let pieChart=null;
-function openDayBreakdown(line,index){
+const dayCharts=[];
+const dayResize=new ResizeObserver(()=>dayCharts.forEach(drawDayLinks));
+function clearDayCharts(){
+  dayResize.disconnect();
+  for(const chart of dayCharts)chart.destroy();
+  dayCharts.length=0;
+}
+function openDayBreakdown(index){
   const dialog=$('dayBreakdown');
   if(!comparison.rows||dialog.open)return;
-  dialog.dataset.line=line;
   $('dayPicker').value=String(index);
   dialog.showModal();dialog.scrollTop=0;renderDayBreakdown();
 }
 function renderDayBreakdown(){
   const dialog=$('dayBreakdown');
   if(!dialog.open||!comparison.rows)return;
-  pieChart?.destroy();pieChart=null;
-  const line=dialog.dataset.line,idx=Number($('dayPicker').value),cost=comparison.metric==='cost';
-  const catalogId=comparison.ids[line==='NK'?0:1];
+  clearDayCharts();
+  const idx=Number($('dayPicker').value);
   const day=$('compareMonth').value+'-'+String(idx+1).padStart(2,'0');
+  ['NK','NL'].forEach((line,i)=>renderDayLine(line,comparison.ids[i],day));
+}
+function renderDayLine(line,catalogId,day){
+  const panel=$('day'+line),cost=comparison.metric==='cost';
   const items=new Map();
   for(const row of comparison.rows){
     if(row.catalogId!==catalogId||row.dateKey!==day||row.recordType!=='scrap')continue;
@@ -389,21 +397,57 @@ function renderDayBreakdown(){
     items.set(key,item);
   }
   const rows=[...items.values()],qty=rows.reduce((s,r)=>s+r.quantity,0),sen=rows.reduce((s,r)=>s+r.sen,0);
-  const byCost=cost&&sen>0,value=r=>byCost?r.sen:r.quantity,total=byCost?sen:qty;
-  const percent=n=>new Intl.NumberFormat(locale(),{style:'percent',maximumFractionDigits:1}).format(n/total);
+  const value=r=>cost?r.sen:r.quantity,total=cost?sen:qty;
+  const percent=n=>total?new Intl.NumberFormat(locale(),{style:'percent',maximumFractionDigits:1}).format(n/total):'';
+  panel.innerHTML=`<h3 id="daySummary${line}"><strong>${line}</strong><span>${cost?count(qty):money(sen)}</span>${cost?money(sen):count(qty)}</h3>`;
+  if(!rows.length){
+    panel.insertAdjacentHTML('beforeend',`<p class="empty">${t('廃却の登録はありません')}</p>`);
+    return;
+  }
+  // Alternate by size and anchor the split at 6 o'clock. Each side follows its arcs top to bottom.
   rows.sort((a,b)=>value(b)-value(a));
-  $('dayTitle').textContent=line+' / '+t('廃却の内訳');
-  $('daySummary').textContent=rows.length?count(qty)+' · '+money(sen):'';
-  $('dayEmpty').hidden=!!rows.length;$('dayEmpty').textContent=t('廃却の登録はありません');
-  $('dayPieFrame').hidden=!rows.length;
-  $('dayProducts').innerHTML=rows.map(r=>{
+  const right=rows.filter((_,i)=>i%2===0),left=rows.filter((_,i)=>i%2===1);
+  const slices=right.concat([...left].reverse());
+  const rotation=rows.length===1?-90:total?180-360*right.reduce((sum,r)=>sum+value(r),0)/total:0;
+  function product(r){
     const image=r.url?`<img src="${esc(r.url)}" alt="${esc(r.name||r.key)}">`:`<span class="missing">${t('写真未登録')}</span>`;
-    return `<div class="day-product">${image}<div><strong><span class="compare-key" style="background:${productColor(r.key)}"></span>${esc(r.key)}</strong><small>${esc(r.name)}</small></div><div class="day-amount"><strong>${byCost?money(r.sen):count(r.quantity)}</strong><small>${byCost?count(r.quantity):money(r.sen)} · ${percent(value(r))}</small></div></div>`;
+    return `<div class="day-product" data-slice="${slices.indexOf(r)}" style="--key:${productColor(r.key)}">
+      ${image}<div><strong>${esc(r.key)}</strong><small>${esc(r.name)}</small>
+      <b>${cost?money(r.sen):count(r.quantity)}</b><small>${cost?count(r.quantity):money(r.sen)}${total?' · '+percent(value(r)):''}</small></div></div>`;
+  }
+  panel.insertAdjacentHTML('beforeend',`<div class="day-diagram">
+    <div class="day-side day-left">${left.map(product).join('')}</div>
+    <div class="day-wheel">${total?`<canvas id="dayPie${line}" role="img" aria-label="${line} ${t(cost?'廃却金額':'廃却品数')}"></canvas>`:money(0)}</div>
+    <div class="day-side">${right.map(product).join('')}</div>
+    <svg class="day-links" aria-hidden="true"></svg>
+  </div>`);
+  if(!total)return;
+  const chart=new window.Chart($('dayPie'+line),{type:'pie',data:{labels:slices.map(r=>r.key+' '+r.name),datasets:[{data:slices.map(value),backgroundColor:slices.map(r=>productColor(r.key)),borderWidth:1}]},
+    options:{rotation,responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:ctx=>ctx.label+': '+(cost?money(ctx.raw):count(ctx.raw))+' · '+percent(ctx.raw)}}}},
+    plugins:[{id:'dayLinks',afterRender:drawDayLinks}]});
+  dayCharts.push(chart);
+  dayResize.observe(panel.querySelector('.day-diagram'));
+}
+function drawDayLinks(chart){
+  const diagram=chart.canvas.closest('.day-diagram'),svg=diagram.querySelector('.day-links');
+  const frame=svg.getBoundingClientRect(),canvas=chart.canvas.getBoundingClientRect();
+  const arcs=chart.getDatasetMeta(0).data;
+  // Fan out narrow slices near the bottom before routing across to the photos.
+  const lastY=new Map();
+  svg.innerHTML=Array.from(diagram.querySelectorAll('.day-product'),card=>{
+    const i=Number(card.dataset.slice),arc=arcs[i];
+    if(!arc.circumference)return '';
+    const angle=(arc.startAngle+arc.endAngle)/2,side=card.closest('.day-left')?-1:1;
+    const cx=canvas.left-frame.left+arc.x,cy=canvas.top-frame.top+arc.y;
+    const x=cx+Math.cos(angle)*arc.outerRadius,y=cy+Math.sin(angle)*arc.outerRadius;
+    const bendY=Math.max(y,(lastY.get(side)??-Infinity)+10);
+    lastY.set(side,bendY);
+    const photo=card.firstElementChild.getBoundingClientRect();
+    const endX=(side<0?photo.right:photo.left)-frame.left,endY=photo.top-frame.top+photo.height/2;
+    const color=chart.data.datasets[0].backgroundColor[i];
+    return `<g fill="${color}"><path d="M${x} ${y} V${bendY} H${cx+side*(arc.outerRadius+2)} L${endX} ${endY}" stroke="${color}" stroke-width="2" fill="none"/><circle cx="${x}" cy="${y}" r="2.5"/><circle cx="${endX}" cy="${endY}" r="3"/></g>`;
   }).join('');
-  if(!rows.length)return;
-  pieChart=new window.Chart($('dayPie'),{type:'pie',data:{labels:rows.map(r=>r.key+' '+r.name),datasets:[{data:rows.map(value),backgroundColor:rows.map(r=>productColor(r.key)),borderWidth:2}]},
-    options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},title:{display:true,text:t(byCost?'廃却金額':'廃却品数'),font:{size:16}},
-      tooltip:{callbacks:{label:ctx=>ctx.label+': '+(byCost?money(ctx.raw):count(ctx.raw))+' · '+percent(ctx.raw)}}}}});
 }
 function applyCompareFocus(){
   for(const btn of $('compareLegend').querySelectorAll('button'))btn.setAttribute('aria-pressed',String(btn.dataset.key===comparison.focus));
@@ -434,7 +478,7 @@ function renderCompare(){
       if(cost&&previous>=0){
         const amount=reports[i].dailyQuantity[previous]?money(reports[i].dailyCost[previous]):'--';
         heading.innerHTML=`<button type="button" class="previous-loss" aria-haspopup="dialog"><small>${t('前日')} ${esc(calendar.days[previous].date)}</small>${amount}</button>`;
-        heading.firstElementChild.onclick=()=>openDayBreakdown(line,previous);
+        heading.firstElementChild.onclick=()=>openDayBreakdown(previous);
       }
       renderGuideKey('compare'+line+'Guides',guides[i]);
       comparison.charts.push(stackChart('compare'+line+'Chart',reports[i].days,groups[i],keys,cost,max,guides[i],reports[i],calendar));
@@ -565,8 +609,8 @@ async function copyCatalog(event){
 }
 function bind(){
   $('dayPicker').addEventListener('change',renderDayBreakdown);
-  $('dayBreakdown').addEventListener('close',()=>{pieChart?.destroy();pieChart=null;});
-  $('dayProducts').addEventListener('error',event=>{
+  $('dayBreakdown').addEventListener('close',clearDayCharts);
+  $('dayBreakdown').addEventListener('error',event=>{
     if(event.target.tagName!=='IMG')return;
     const missing=document.createElement('span');missing.className='missing';missing.textContent=t('写真未登録');event.target.replaceWith(missing);
   },true);

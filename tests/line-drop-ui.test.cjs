@@ -202,17 +202,35 @@ const repo=path.resolve(__dirname,'..');
    records.set('lineDropEvents/duplicate',{...e,quantity:1,unitCostSen:200});notifyMasters();
  });
  assert.deepEqual(await drawnTotals(),[['15円'],['12円']]);
- const pieValues=()=>p.evaluate(()=>Chart.getChart('dayPie').data.datasets[0].data);
- await p.click('#compareNKTotal button');assert.deepEqual(await pieValues(),[1400,100]);
- assert.equal(await p.locator('#dayProducts img').count(),1);assert.equal(await p.locator('#dayProducts .missing').count(),1);
- await p.selectOption('#dayPicker','0');assert(await p.locator('#dayEmpty').isVisible());await p.keyboard.press('Escape');
+ const pieValues=()=>p.evaluate(()=>['NK','NL'].map(line=>Chart.getChart('dayPie'+line)?.data.datasets[0].data.slice().sort((a,b)=>b-a)||[]));
+ const linkedPhotos=()=>p.evaluate(()=>[...document.querySelectorAll('.day-diagram')].every(diagram=>{
+   const links=diagram.querySelectorAll('.day-links path'),cards=diagram.querySelectorAll('.day-product');
+   const chart=Chart.getChart(diagram.querySelector('canvas')),canvas=chart.canvas.getBoundingClientRect();
+   const frame=diagram.querySelector('svg').getBoundingClientRect();
+   return links.length===cards.length&&[...links].every((path,i)=>{
+     const card=cards[i],photo=card.firstElementChild.getBoundingClientRect();
+     const arc=chart.getDatasetMeta(0).data[card.dataset.slice],angle=(arc.startAngle+arc.endAngle)/2;
+     const start=path.getPointAtLength(0),end=path.getPointAtLength(path.getTotalLength());
+     return Math.abs(start.x+frame.left-canvas.left-arc.x-Math.cos(angle)*arc.outerRadius)<1
+       &&Math.abs(start.y+frame.top-canvas.top-arc.y-Math.sin(angle)*arc.outerRadius)<1
+       &&Math.abs(end.x+frame.left-(card.closest('.day-left')?photo.right:photo.left))<1
+       &&Math.abs(end.y+frame.top-photo.top-photo.height/2)<1;
+   });
+ }));
+ await p.click('#compareNKTotal button');assert.deepEqual(await pieValues(),[[1400,100],[1200]]);
+ assert.equal(await p.locator('#dayNK img').count(),1);assert.equal(await p.locator('#dayNK .missing').count(),1);
+ assert(await linkedPhotos());
+ await p.selectOption('#dayPicker','0');assert.equal(await p.locator('.day-pair .empty:visible').count(),2);
+ assert.deepEqual(await pieValues(),[[],[]]);await p.keyboard.press('Escape');
  const clickDay=async(line,index)=>{
    const canvas=p.locator('#compare'+line+'Chart');
    const position=await canvas.evaluate((el,i)=>{const chart=Chart.getChart(el);return {x:chart.scales.x.getPixelForValue(i),y:chart.chartArea.bottom-3};},index);
    await canvas.click({position});await p.waitForSelector('#dayBreakdown[open]');
  };
- await clickDay('NK',monday.getUTCDate()-1);assert.deepEqual(await pieValues(),[800]);await p.click('#dayBreakdown [data-close]');
- await clickDay('NL',monday.getUTCDate()-4);assert.deepEqual(await pieValues(),[1200]);await p.click('#dayBreakdown [data-close]');
+ await clickDay('NK',monday.getUTCDate()-1);assert.deepEqual(await pieValues(),[[800],[]]);assert(await p.locator('#dayNL .empty').isVisible());
+ await p.selectOption('#dayPicker',String(monday.getUTCDate()-4));assert.deepEqual(await pieValues(),[[1400,100],[1200]]);
+ await p.click('#dayBreakdown [data-close]');
+ await clickDay('NL',monday.getUTCDate()-4);assert.deepEqual(await pieValues(),[[1400,100],[1200]]);await p.click('#dayBreakdown [data-close]');
  await p.evaluate(()=>{const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7)-7);
    const dateKey=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
    for(const [line,sen] of [['NK',35123],['NL',98765]])records.set('lineDropEvents/guide'+line,{...records.get('lineDropEvents/a'),dateKey,catalogId:'fixture'+line,quantity:1,unitCostSen:sen});notifyMasters();
@@ -233,7 +251,10 @@ const repo=path.resolve(__dirname,'..');
    const [left,right]=await Promise.all(['NK','NL'].map(key=>p.locator('#compare'+key+'Chart').boundingBox()));
    assert(phone?right.y>=left.y+left.height:right.x>=left.x+left.width&&Math.abs(right.y-left.y)<2);
    assert.equal(await p.locator('#chartZoom .zoom-trigger:visible').count(),0);
-   await clickDay(line,monday.getUTCDate()-4);assert.deepEqual(await pieValues(),phone?[4]:[4,1]);
+   await clickDay(line,monday.getUTCDate()-4);assert.deepEqual(await pieValues(),[[4,1],[4]]);
+   const nk=await p.locator('#dayNK').boundingBox(),nl=await p.locator('#dayNL').boundingBox();
+   assert(phone?nl.y>=nk.y+nk.height:nl.x>=nk.x+nk.width&&Math.abs(nl.y-nk.y)<2);
+   assert(await linkedPhotos());
    assert(await p.locator('#dayBreakdown').evaluate(d=>d.scrollWidth<=d.clientWidth));await p.click('#dayBreakdown [data-close]');
    assert((await p.locator('#chartZoomTitle').innerText()).includes(line));assert(await p.locator('#chartZoom').evaluate(d=>d.scrollWidth<=d.clientWidth));
    assert(await p.locator('#chartZoom #compareLegend').count());await p.click('#chartZoom [data-close]');

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ライン廃却品管理 | MIYAMA</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="line_dropped_items.css?v=daily-pie-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=linked-pies-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -87,18 +87,14 @@
   </dialog>
   <dialog id="dayBreakdown" aria-labelledby="dayTitle">
     <div class="dialog-head">
-      <h2 id="dayTitle"></h2>
+      <h2 id="dayTitle">廃却の内訳</h2>
+      <select id="dayPicker" aria-label="対象日"></select>
       <button type="button" class="icon-button" data-close="dayBreakdown" title="閉じる" aria-label="閉じる" autofocus><i data-lucide="x"></i></button>
     </div>
-    <div class="day-toolbar">
-      <select id="dayPicker" aria-label="対象日"></select>
-      <strong id="daySummary"></strong>
-    </div>
-    <p id="dayEmpty" class="empty" hidden></p>
-    <div class="day-layout">
-      <div id="dayPieFrame"><canvas id="dayPie" role="img" aria-labelledby="dayTitle daySummary"></canvas></div>
-      <div id="dayProducts"></div>
+    <div class="day-pair">
+      <section id="dayNK" aria-labelledby="daySummaryNK"></section>
+      <section id="dayNL" aria-labelledby="daySummaryNL"></section>
     </div>
   </dialog>
-  <script type="module" src="line_dropped_items.mjs?v=daily-pie-1"></script>
+  <script type="module" src="line_dropped_items.mjs?v=linked-pies-1"></script>
 </body></html>
