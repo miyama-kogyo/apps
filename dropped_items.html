@@ -623,7 +623,7 @@
         </section>
       </div>
       <section class="panel recent-panel">
-        <div class="section-header"><h3>日別ロスコスト（対象日までの14日間）</h3><span class="cost-note">現在原価・登録済み分（* 原価未登録を含む）</span></div>
+        <div class="section-header"><h3>日別ロスコスト（対象日までの14日間）</h3><span class="cost-note">現在原価・登録済み分（* 原価未入力を含む）</span></div>
         <div class="chart-wrap"><canvas id="lossCostChart" aria-label="日別ロスコスト" role="img"></canvas></div>
       </section>
       <section class="panel recent-panel">
@@ -1167,7 +1167,7 @@
     function lossLabel(rows){
       if(!state.costsReady)return '原価未取得';
       const total=lossSummary(rows);
-      if(total.missing>0 && total.missing===sumQty(rows))return '原価未登録';
+      if(total.missing>0 && total.missing===sumQty(rows))return '原価未入力';
       return `${money(total.cents)}${total.missing?'（登録済み分）':''}`;
     }
     function subscribeCosts(){
@@ -1225,7 +1225,7 @@
       const keys=[];const end=new Date(`${dateKey}T12:00:00`);
       for(let i=13;i>=0;i--){const day=new Date(end);day.setDate(day.getDate()-i);keys.push(localDateKey(day));}
       const summaries=keys.map(key=>lossSummary(byDate(rows,key)));
-      makeChart('lossCost',$('lossCostChart'),{type:'bar',data:{labels:keys.map((key,i)=>shortDateLabel(key)+(summaries[i].missing?' *':'')),datasets:[{label:'ロスコスト（円）',data:summaries.map(s=>!state.costsReady || (s.missing && s.cents===0)?null:s.cents/100),backgroundColor:'#a85c65'}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{afterLabel:ctx=>summaries[ctx.dataIndex].missing?`原価未登録 ${summaries[ctx.dataIndex].missing}個`:'原価登録済み'}}},scales:{y:{beginAtZero:true,title:{display:true,text:'円'}}},onClick:(_,elements)=>{if(elements.length){$('comparisonDate').value=keys[elements[0].index];renderDashboard();}}}});
+      makeChart('lossCost',$('lossCostChart'),{type:'bar',data:{labels:keys.map((key,i)=>shortDateLabel(key)+(summaries[i].missing?' *':'')),datasets:[{label:'ロスコスト（円）',data:summaries.map(s=>!state.costsReady || (s.missing && s.cents===0)?null:s.cents/100),backgroundColor:'#a85c65'}]},options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{afterLabel:ctx=>summaries[ctx.dataIndex].missing?`原価未入力 ${summaries[ctx.dataIndex].missing}個`:'原価登録済み'}}},scales:{y:{beginAtZero:true,title:{display:true,text:'円'}}},onClick:(_,elements)=>{if(elements.length){$('comparisonDate').value=keys[elements[0].index];renderDashboard();}}}});
     }
     function productFor(serial){ return state.productMasters.get(productKey(serial)); }
     function photoRegistrationLink(serial, className='photo-register-link'){
@@ -1674,7 +1674,7 @@
       $('todayTotal').textContent = todayTotal.toLocaleString('ja-JP');
       const loss=lossSummary(todayRows);
       $('dailyLossCost').textContent=lossLabel(todayRows);
-      $('dailyLossCoverage').textContent=!state.costsReady?'原価を取得できるまで集計できません':loss.missing?`未集計：原価未登録 ${loss.products}製品・${loss.missing}個`:'対象日の全製品を集計済み';
+      $('dailyLossCoverage').textContent=!state.costsReady?'原価を取得できるまで集計できません':loss.missing?`未集計：原価未入力 ${loss.products}製品・${loss.missing}個`:'対象日の全製品を集計済み';
       renderLossTrend(dashboardItems,todayKey);
       $('yesterdayTotal').textContent = comparisonTotal.toLocaleString('ja-JP');
       $('comparisonDateSub').textContent = `個（${shortDateLabel(comparisonKey)}）`;
@@ -1696,7 +1696,7 @@
           const product=productFor(name),url=safeUrl(product?.photo?.url);
           const comments=commentCounts(todayRows.filter(row=>row.department===dept && row.serialNo===name));
           const bubbles=`<span class="product-comment-summary"><span class="product-comment-heading">コメント（登録件数）</span>${comments.length?comments.slice(0,1).map(([comment,total,cause])=>`<span class="product-comment-bubble ${causeClass(cause)}" title="${esc(cause)}：${esc(comment)}"><span class="product-comment-text">${esc(comment)}</span><strong>${esc(cause)}・${total}件</strong></span>`).join(''):'<span class="product-card-no-comment">コメントなし</span>'}${comments.length>1?`<span class="product-comment-more">ほか${comments.length-1}種類</span>`:''}</span>`;
-          return `<span class="product-card-wrap"><button type="button" class="serial-chip serial-chip-item product-summary-card" data-preview-serial="${esc(name)}" data-preview-dept="${esc(dept)}" aria-label="${esc(name)}${product?.productName?` ${esc(product.productName)}`:''} ${count.toLocaleString('ja-JP')}個" aria-haspopup="dialog" aria-expanded="false" aria-controls="serialPreview"><span class="product-card-title" title="${esc(name)}">${esc(name)}</span><span class="product-card-media">${url?`<img class="product-thumb" src="${esc(url)}" alt="${esc(product.productName||name)}の製品写真" loading="lazy">`:'<span class="product-card-no-photo">写真未登録</span>'}<span class="product-card-quantity">× ${count.toLocaleString('ja-JP')}個<span class="product-loss">${!state.costsReady?'原価未取得':state.costs.has(productKey(name)) ? money(state.costs.get(productKey(name)).unitCostSen*count) : '原価未登録'}</span></span></span>${bubbles}</button>${photoRegistrationLink(name, 'card-photo-register')}<a class="photo-register-link" href="?screen=products" data-cost-product="${esc(name)}">原価${state.costs.has(productKey(name))?'を編集':'を登録'}</a></span>`;
+          return `<span class="product-card-wrap"><button type="button" class="serial-chip serial-chip-item product-summary-card" data-preview-serial="${esc(name)}" data-preview-dept="${esc(dept)}" aria-label="${esc(name)}${product?.productName?` ${esc(product.productName)}`:''} ${count.toLocaleString('ja-JP')}個" aria-haspopup="dialog" aria-expanded="false" aria-controls="serialPreview"><span class="product-card-title" title="${esc(name)}">${esc(name)}</span><span class="product-card-media">${url?`<img class="product-thumb" src="${esc(url)}" alt="${esc(product.productName||name)}の製品写真" loading="lazy">`:'<span class="product-card-no-photo">写真未登録</span>'}<span class="product-card-quantity">× ${count.toLocaleString('ja-JP')}個<span class="product-loss">${!state.costsReady?'原価未取得':state.costs.has(productKey(name)) ? money(state.costs.get(productKey(name)).unitCostSen*count) : '原価未入力'}</span></span></span>${bubbles}</button>${photoRegistrationLink(name, 'card-photo-register')}<a class="photo-register-link" href="?screen=products" data-cost-product="${esc(name)}">原価${state.costs.has(productKey(name))?'を編集':'を登録'}</a></span>`;
         }).join('');
         const departmentColor=departmentColors[state.departments.indexOf(dept)%departmentColors.length];
         return `<div class="dept-row" style="--department-bg:${departmentColor}"><span class="dept-name"><button type="button" class="dept-detail-trigger" data-dept="${esc(dept)}">${esc(dept)}</button></span><span class="dept-number dept-total">合計 <span class="dept-total-value">${(todayByDept[dept]||0).toLocaleString('ja-JP')}</span>個<span class="dept-loss">${lossLabel(todayRows.filter(row=>row.department===dept))}</span></span><span class="dept-number">${comparisonByDept[dept]||0}<small>${shortDateLabel(comparisonKey)}</small></span><span class="serial-breakdown">${chips || '<span class="serial-chip">対象日0件</span>'}</span></div>`;
@@ -1802,7 +1802,7 @@
       rows.forEach(row=>grouped.get(monthly?row.dateKey.slice(0,7):row.dateKey)?.push(row));
       const {serial,department}=productHistoryContext;
       const hasCost=state.costsReady&&state.costs.has(serial);
-      $('historySummary').textContent=`${$('historyScope').value==='all'?'全部署':department} / ${monthly?'月別':'日別'}（土日除外） / 合計 ${sumQty(rows).toLocaleString('ja-JP')}個${costMode?' / '+(hasCost?lossLabel(rows):state.costsReady?'原価未登録（集計対象外）':'原価未取得'):''}${!keys.length?' / 対象の平日がありません':''}`;
+      $('historySummary').textContent=`${$('historyScope').value==='all'?'全部署':department} / ${monthly?'月別':'日別'}（土日除外） / 合計 ${sumQty(rows).toLocaleString('ja-JP')}個${costMode?' / '+(hasCost?lossLabel(rows):state.costsReady?'原価未入力（集計対象外）':'原価未取得'):''}${!keys.length?' / 対象の平日がありません':''}`;
       const unit=costMode?'円':'個';
       const causes=['設備','作業','その他'],colors=['#527f98','#b18b46','#8b9298'];
       const causeOf=row=>causes.includes(row.cause)?row.cause:'その他';
@@ -1988,7 +1988,7 @@
       const loss=lossSummary(rows);
       $('analysisCostNote').hidden=!costMode;
       $('analysisCostNote').textContent=!state.costsReady?'原価を取得できないため、ロスコストを集計できません。':
-        `現在原価による概算・登録済み分のみ。合計 ${money(loss.cents)}。${loss.missing?`原価未登録：${loss.products}製品・${loss.missing}個（集計対象外）`:'対象製品の原価は登録済み'}`;
+        `現在原価による概算・登録済み分のみ。合計 ${money(loss.cents)}。${loss.missing?`原価未入力：${loss.products}製品・${loss.missing}個（集計対象外）`:'対象製品の原価は登録済み'}`;
       $('analysisRankingUnit').textContent=`集計期間内の${metric}合計（${unit}）`;
       const selectedSerial=$('analysisSerial').value;
       $('trendTitle').textContent=selectedSerial ? `${selectedSerial} の${metric}推移` : `${metric}の推移`;
