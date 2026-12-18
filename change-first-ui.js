@@ -51,6 +51,14 @@
   .fa-panel .fa-tag{background:#d8efe8;color:#0a5449;padding:3px 8px;border-radius:4px;font-weight:700}
   dialog.fa-dialog{position:fixed;inset:0;margin:auto;padding:20px;width:min(570px,96vw);max-height:90dvh;overflow:auto;text-align:left}
   .fa-dialog::backdrop{background:#09221f88}
+  #faScan #faCamera{background:#115b54;color:#fff;border-color:#115b54;flex:1}
+  #faScan #faCamera[aria-expanded=true]{background:white;color:#962f1d;border-color:#bb756b}
+  #faCameraPanel{text-align:center;margin-top:10px}
+  #faCameraPanel select{margin-bottom:8px}
+  #faCameraPanel .fa-lens{position:relative;overflow:hidden;border-radius:8px;width:min(100%,350px,45vh);margin:auto;aspect-ratio:1;background:#142c2a}
+  #faCameraPanel .fa-lens:after{content:"";position:absolute;inset:8%;border:2px solid #fff;border-radius:8px;box-shadow:0 0 0 100vmax #001b1c55;pointer-events:none}
+  #faVideo{display:block;object-fit:cover;width:100%;height:100%}
+  #faScan #faManual{margin-top:10px}
   @media(max-width:580px){.fa-panel{padding:10px}.fa-panel th,.fa-panel td{padding:6px}.fa-panel .fa-name{display:none}}
   `;
   document.head.appendChild(style);
@@ -313,8 +321,17 @@
     }
     const scan=modal('faScan','工変初品エフ照合',`
       <p>社内カードの〇初QRを読み取ってください。承認用QRは使えません。</p>
-      <div class="fa-row"><input id="faCode" placeholder="〇初QRをスキャン" autocomplete="off" style="flex:1;min-width:110px">${btn('faRead','読取')}${btn('faPhoto','カメラ・画像')}</div>
-      <input type="file" accept="image/*" capture="environment" hidden id="faImage">
+      <div class="fa-row">
+        <button type="button" id="faCamera" aria-expanded="false" aria-controls="faCameraPanel">カメラで読み取る</button>
+        ${btn('faPhoto','画像を選択')}
+      </div>
+      <div id="faCameraPanel" hidden>
+        <select id="faDevice" aria-label="使用するカメラ" hidden></select>
+        <div class="fa-lens"><video muted playsinline id="faVideo" aria-label="QR読取用カメラ"></video></div>
+        <p id="faHint" role="status"></p>
+      </div>
+      <div class="fa-row" id="faManual"><input id="faCode" placeholder="USBリーダーで〇初QRをスキャン" autocomplete="off" style="flex:1;min-width:110px">${btn('faRead','読取')}</div>
+      <input type="file" accept="image/*" hidden id="faImage">
       <div id="faState" aria-live="polite"></div><p id="faScanError" role="alert"></p>
       <div id="faFields" hidden>
         <label>作業<select id="faRole"></select></label>
@@ -328,7 +345,7 @@
     let current=null,expected='',working=false;
     function lock(flag){
       working=flag;
-      for(const id of ['faScanClose','faSubmit','faRead','faPhoto','faCode'])$(id).disabled=flag;
+      for(const id of ['faScanClose','faSubmit','faRead','faPhoto','faCode','faCamera'])$(id).disabled=flag;
       $('faFields').inert=flag;
     }
     scan.oncancel=e=>{if(working)e.preventDefault();};
@@ -342,7 +359,7 @@
     }
     $('faEntry').onclick=()=>open();
     $('faCode').oninput=blank;
-    scan.addEventListener('close',()=>{blank();$('faCode').value='';expected='';});
+    scan.addEventListener('close',()=>{stopCamera();blank();$('faCode').value='';expected='';});
     $('faRole').onchange=()=>{
       const role=$('faRole').value;
       for(const [id,show] of Object.entries({faNumber:['qc','ship'].includes(role),faSku:['make','ship'].includes(role),faLot:['make','ship'].includes(role),faReason:role==='reset'})){
@@ -375,11 +392,104 @@
     }
     $('faRead').onclick=()=>read($('faCode').value);
     $('faCode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();read($('faCode').value);}};
-    $('faPhoto').onclick=()=>{$('faCode').value='';blank();$('faImage').click();};
+    const cameraButton=$('faCamera'),video=$('faVideo'),devices=$('faDevice'),hint=$('faHint');
+    let camera=null;
+    const stopTracks=stream=>stream?.getTracks().forEach(t=>t.stop());
+    const loadDecoder=async()=>{
+      if(!root.jsQR)await import(new URL('jsQR-1.4.0.js',base));
+    };
+    function stopCamera(){
+      const old=camera;
+      if(!old)return;
+      camera=null;
+      clearTimeout(old.timer);
+      video.pause();video.srcObject=null;stopTracks(old.stream);
+      devices.replaceChildren();devices.hidden=true;
+      $('faCameraPanel').hidden=true;$('faManual').hidden=false;
+      cameraButton.setAttribute('aria-expanded','false');
+      cameraButton.textContent='カメラで読み取る';
+    }
+    function cameraError(session,error){
+      if(camera!==session)return;
+      stopCamera();
+      const messages={
+        NotAllowedError:'ブラウザーと端末の設定でカメラの使用を許可し、もう一度お試しください。',
+        SecurityError:'ブラウザーでカメラの使用が制限されています。Web版を開いてお試しください。',
+        NotFoundError:'カメラが見つかりません。接続や端末の設定を確認してください。',
+        NotReadableError:'カメラを使用できません。ほかのアプリがカメラを使っていないか確認してください。',
+        OverconstrainedError:'選んだカメラを使用できません。もう一度起動してください。'
+      };
+      $('faScanError').textContent=messages[error.name]||'カメラの起動またはQRの読み取りに失敗しました。画像またはUSBリーダーでも照合できます。';
+    }
+    function scanFrame(session){
+      if(camera!==session)return;
+      if(!scan.open||document.hidden){stopCamera();return;}
+      try{
+        const size=Math.min(video.videoWidth,video.videoHeight);
+        if(video.readyState>=2&&size){
+          // Match the centered square crop shown by object-fit:cover.
+          const {canvas,ctx}=session,side=Math.min(size,900);
+          if(canvas.width!==side||canvas.height!==side)canvas.width=canvas.height=side;
+          ctx.drawImage(video,(video.videoWidth-size)/2,(video.videoHeight-size)/2,size,size,0,0,side,side);
+          const frame=ctx.getImageData(0,0,side,side);
+          const result=root.jsQR(frame.data,side,side,{inversionAttempts:'dontInvert'});
+          if(result){
+            const id=ChangeDelivery.qrId(result.data);
+            if(id&&(!expected||id===expected)){
+              stopCamera();
+              void read(result.data);
+              return;
+            }
+            hint.textContent='対象の〇初QRではありません。社内カードのQRをかざしてください。';
+          }
+        }
+        session.timer=setTimeout(()=>scanFrame(session),125);
+      }catch(error){cameraError(session,error);}
+    }
+    async function startCamera(deviceId=''){
+      if(working||!scan.open)return;
+      stopCamera();blank();$('faCode').value='';
+      if(!navigator.mediaDevices?.getUserMedia){
+        $('faScanError').textContent='この画面ではカメラを使用できません。Web版を開くか、画像またはUSBリーダーを使ってください。';
+        return;
+      }
+      const canvas=document.createElement('canvas');
+      const session={canvas,ctx:canvas.getContext('2d',{willReadFrequently:true})};
+      camera=session;
+      $('faManual').hidden=true;$('faCameraPanel').hidden=false;
+      cameraButton.textContent='カメラを停止';cameraButton.setAttribute('aria-expanded','true');
+      hint.textContent='カメラを起動中です。ブラウザーの確認が出たら使用を許可してください。';
+      try{
+        const source=deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'}};
+        const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...source,width:{ideal:1280},height:{ideal:720}}});
+        if(camera!==session||!scan.open||document.hidden){
+          stopTracks(stream);if(camera===session)stopCamera();return;
+        }
+        session.stream=stream;
+        const track=stream.getVideoTracks()[0];
+        track.addEventListener('ended',()=>cameraError(session,{name:'NotReadableError'}),{once:true});
+        video.srcObject=stream;
+        await Promise.all([video.play(),loadDecoder()]);
+        if(camera!==session)return;
+        hint.textContent='白い枠の中に〇初QRを大きく映してください。読取後に自動で停止します。';
+        scanFrame(session);
+        if(camera!==session||!navigator.mediaDevices.enumerateDevices)return;
+        const inputs=(await navigator.mediaDevices.enumerateDevices().catch(()=>[])).filter(d=>d.kind==='videoinput'&&d.deviceId);
+        if(camera!==session||inputs.length<2)return;
+        const selected=track.getSettings?.().deviceId;
+        inputs.forEach((d,i)=>devices.add(new Option(d.label||'カメラ '+(i+1),d.deviceId,false,d.deviceId===selected)));
+        devices.hidden=false;
+      }catch(error){cameraError(session,error);}
+    }
+    cameraButton.onclick=()=>camera?stopCamera():startCamera();
+    devices.onchange=()=>startCamera(devices.value);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
+    window.addEventListener('pagehide',stopCamera);
+    $('faPhoto').onclick=()=>{stopCamera();$('faCode').value='';blank();$('faImage').click();};
     $('faImage').onchange=async e=>{
       const file=e.target.files[0];if(!file||working)return;lock(true);
       try{
-        if(!root.jsQR)await import(new URL('jsQR-1.4.0.js',base));
+        await loadDecoder();
         const image=await createImageBitmap(file);
         const canvas=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(image.width,image.height));
         canvas.width=image.width*scale;canvas.height=image.height*scale;

@@ -690,8 +690,11 @@
     .board-header h1 { font-size:25px; line-height:1.4; }
     .board-date { font-size:13px; color:#66736d; margin-top:4px; }
     #mainMenu button { font-family:inherit; cursor:pointer; }
-    #mainMenu .menu-card,#btnActorName,.board-reset { display:inline-flex; align-items:center; justify-content:center; width:auto; margin:0; padding:10px 14px; border:1px solid #c7d2cc; border-radius:4px; background:white; color:#30453b; box-shadow:none; transform:none; font-size:14px; font-weight:600; min-height:42px; }
+    #mainMenu .menu-card,#btnActorName,#faEntry:not([hidden]),.board-reset { display:inline-flex; align-items:center; justify-content:center; width:auto; margin:0; padding:10px 14px; border:1px solid #c7d2cc; border-radius:4px; background:white; color:#30453b; box-shadow:none; transform:none; font-size:14px; font-weight:600; min-height:42px; }
     #mainMenu .menu-card { transition:background-color .15s; }
+    .board-issue-actions { display:flex; align-items:stretch; gap:8px; }
+    #mainMenu #faEntry { color:#176349; border-color:#176349; white-space:nowrap; }
+    #mainMenu #faEntry:hover { background:#edf6f1; }
     #mainMenu .board-primary { background:#176349; border-color:#176349; color:white; min-width:185px; white-space:nowrap; }
     .board-nav { border-bottom:1px solid #cbd5cf; margin:22px 0 18px; flex-wrap:wrap; gap:6px; }
     #mainMenu .board-nav .menu-card { border:0; background:transparent; border-radius:0; color:#64716a; padding:12px 16px; }
@@ -801,6 +804,7 @@
       .board-header h1 { font-size:19px; }
       .board-date { font-size:11px; margin-top:1px; }
       .board-header-actions { width:100%; gap:8px; flex-wrap:wrap; }
+      .board-issue-actions { flex:1 0 auto; }
       #mainMenu .board-primary { flex:1; }
       #mainMenu .board-header-actions button { padding:8px 10px; font-size:13px; }
       #mainMenu .board-primary { min-width:170px; }
@@ -1193,12 +1197,17 @@
     <div class="board-shell">
       <header class="board-header">
         <div class="board-brand"><div><h1>変化点管理ボード</h1><div class="board-date" id="boardDate"></div></div></div>
-        <div class="board-header-actions"><button type="button" id="btnActorName">利用者名を設定</button><button type="button" class="menu-card board-primary" data-screen="planned">＋ 変化点カードを発行</button></div>
+        <div class="board-header-actions">
+          <button type="button" id="btnActorName">利用者名を設定</button>
+          <div class="board-issue-actions">
+            <button type="button" class="menu-card board-primary" data-screen="planned">＋ 変化点カードを発行</button>
+            <button type="button" id="faEntry" hidden>初品エフ照合</button>
+          </div>
+        </div>
       </header>
       <nav class="board-nav" aria-label="画面選択">
         <span class="board-nav-current" aria-current="page">管理ボード</span>
         <button type="button" class="menu-card" data-screen="timeline">履歴を検索</button>
-        <button type="button" id="faEntry" hidden>初品エフ照合</button>
         <button type="button" class="menu-card" data-screen="calendar">計画カレンダー</button>
         <button type="button" class="menu-card" data-screen="master">マスター管理</button>
       </nav>
@@ -1848,7 +1857,7 @@
   <script src="change-quality-mail.js?v=20261208-1"></script>
   <script src="change-first-article.js?v=20261218-2"></script>
   <script src="change-serial-master.js?v=20261218-2"></script>
-  <script src="change-first-ui.js?v=20261218-3"></script>
+  <script src="change-first-ui.js?v=20261218-4"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
