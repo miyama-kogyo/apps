@@ -24,6 +24,35 @@ export function monthRange(month){
 }
 
 const tokyoDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
+const tokyoHour=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Tokyo',hour:'2-digit',hourCycle:'h23'});
+function scrapHour(row){
+  const at=row.occurredAt?.toDate?.()??row.occurredAt;
+  if(!(at instanceof Date)||!Number.isFinite(at.getTime())||tokyoDay.format(at)!==row.dateKey)return null;
+  // Historical Excel imports use a deterministic v5 submission ID and a midnight placeholder.
+  if(row.submissionId?.[14]==='5'&&at.getTime()===Date.parse(row.dateKey+'T00:00:00+09:00'))return null;
+  return Number(tokyoHour.format(at));
+}
+
+export function dayReport(events,catalogId,day){
+  const items=new Map(),bins=()=>Array(24).fill(0);
+  const report={products:[],quantity:0,sen:0,hourlyQuantity:bins(),hourlyCost:bins(),unknownQuantity:0,unknownCost:0};
+  for(const row of events){
+    if(row.catalogId!==catalogId||row.dateKey!==day||row.recordType!=='scrap')continue;
+    const key=serialKey(row.serialNo),qty=row.quantity,sen=qty*row.unitCostSen;
+    const item=items.get(key)||{key,name:row.productName,quantity:0,sen:0,hourlyQuantity:bins(),hourlyCost:bins()};
+    item.photo||=row.photo?.url;
+    items.set(key,item);
+    const hour=scrapHour(row);
+    for(const group of [item,report]){
+      group.quantity+=qty;group.sen+=sen;
+      if(hour!==null){group.hourlyQuantity[hour]+=qty;group.hourlyCost[hour]+=sen;}
+    }
+    if(hour===null){report.unknownQuantity+=qty;report.unknownCost+=sen;}
+  }
+  report.products=[...items.values()];
+  return report;
+}
+
 export function comparisonDates(month,language,now=new Date()){
   const range=monthRange(month),today=tokyoDay.format(now),prev=new Date(today+'T00:00:00Z');
   do{prev.setUTCDate(prev.getUTCDate()-1);}while([0,6].includes(prev.getUTCDay()));

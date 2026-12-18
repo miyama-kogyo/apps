@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="manifest" href="./line-scrap.webmanifest">
   <link rel="apple-touch-icon" href="./assets/abn-notify-icon.png">
-  <link rel="stylesheet" href="line_dropped_items.css?v=push-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=hourly-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -91,6 +91,14 @@
     <div class="dialog-head">
       <h2 id="dayTitle">廃却の内訳</h2>
       <select id="dayPicker" aria-label="対象日"></select>
+      <div id="dayModes" class="segments" role="group" aria-label="廃却の内訳">
+        <button type="button" data-day-mode="product" aria-pressed="true">製品別</button>
+        <button type="button" data-day-mode="hour" aria-pressed="false">時間帯別</button>
+      </div>
+      <div id="dayMetrics" class="segments" role="group" aria-label="集計単位">
+        <button type="button" data-day-metric="cost" aria-pressed="true">金額（円）</button>
+        <button type="button" data-day-metric="quantity" aria-pressed="false">個数</button>
+      </div>
       <button type="button" class="icon-button" data-close="dayBreakdown" title="閉じる" aria-label="閉じる" autofocus><i data-lucide="x"></i></button>
     </div>
     <div class="day-pair">
@@ -112,5 +120,5 @@
       </div>
     </fieldset>
   </dialog>
-  <script type="module" src="line_dropped_items.mjs?v=push-1"></script>
+  <script type="module" src="line_dropped_items.mjs?v=hourly-1"></script>
 </body></html>

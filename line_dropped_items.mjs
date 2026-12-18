@@ -3,9 +3,9 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=push-1';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=hourly-1';
 import {setupNotifications} from './line_scrap_notifications.mjs?v=push-1';
-import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,heatScale,comparisonDates} from './line_scrap_report.mjs?v=review-dates-1';
+import {monthRange,monthlyReport,dayReport,reportCsv,priorBestScores,reportHeatScale,heatScale,comparisonDates} from './line_scrap_report.mjs?v=hourly-1';
 
 const app=initializeApp({apiKey:'AIzaSyA0YUIpIDh4WB4p1ewiNB0XfwHve0ByljU',authDomain:'abnreport-fd733.firebaseapp.com',projectId:'abnreport-fd733',storageBucket:'abnreport-fd733.firebasestorage.app',appId:'1:349748947315:web:010cb671d2a95bcf1f7d06'});
 const auth=getAuth(app),db=getFirestore(app),storage=getStorage(app);
@@ -367,7 +367,8 @@ function stackChart(id,days,series,keys,cost,maximum,guides=[],dailyReport=null,
 }
 const comparison={stop:null,rows:null,metric:reportMetric,charts:[],ids:null,focus:null,dayTimer:0,refreshAt:0};
 const dayCharts=[];
-const dayResize=new ResizeObserver(()=>dayCharts.forEach(drawDayLinks));
+const dayView={mode:'product',metric:'cost',hour:null};
+const dayResize=new ResizeObserver(()=>dayCharts.filter(chart=>chart.config.type==='pie').forEach(drawDayLinks));
 function clearDayCharts(){
   dayResize.disconnect();
   for(const chart of dayCharts)chart.destroy();
@@ -376,6 +377,7 @@ function clearDayCharts(){
 function openDayBreakdown(index){
   const dialog=$('dayBreakdown');
   if(!comparison.rows||dialog.open)return;
+  dayView.mode='product';dayView.metric=comparison.metric;dayView.hour=null;
   $('dayPicker').value=String(index);
   dialog.showModal();dialog.scrollTop=0;renderDayBreakdown();
 }
@@ -385,24 +387,34 @@ function renderDayBreakdown(){
   clearDayCharts();
   const idx=Number($('dayPicker').value);
   const day=$('compareMonth').value+'-'+String(idx+1).padStart(2,'0');
-  ['NK','NL'].forEach((line,i)=>renderDayLine(line,comparison.ids[i],day));
+  const cost=dayView.metric==='cost',field=cost?'hourlyCost':'hourlyQuantity';
+  for(const b of $('dayModes').children)b.setAttribute('aria-pressed',String(b.dataset.dayMode===dayView.mode));
+  for(const b of $('dayMetrics').children)b.setAttribute('aria-pressed',String(b.dataset.dayMetric===dayView.metric));
+  const reports=comparison.ids.map(id=>dayReport(comparison.rows,id,day));
+  const maximum=Math.max(1,...reports.flatMap(r=>r[field]));
+  const combined=reports[0][field].map((n,h)=>n+reports[1][field][h]);
+  const selected=dayView.hour??combined.indexOf(Math.max(...combined));
+  ['NK','NL'].forEach((line,i)=>{
+    const report=reports[i];
+    for(const item of report.products){
+      const master=state.photos.get(item.key);
+      item.name||=master?.productName||'';
+      item.url=safeUrl(master?.photo?.url)||safeUrl(item.photo);
+    }
+    renderDayLine(line,report,cost,maximum,selected);
+  });
 }
-function renderDayLine(line,catalogId,day){
-  const panel=$('day'+line),cost=comparison.metric==='cost';
-  const items=new Map();
-  for(const row of comparison.rows){
-    if(row.catalogId!==catalogId||row.dateKey!==day||row.recordType!=='scrap')continue;
-    const key=serialKey(row.serialNo),master=state.photos.get(key);
-    const item=items.get(key)||{key,name:row.productName||master?.productName||'',url:safeUrl(master?.photo?.url),quantity:0,sen:0};
-    item.url||=safeUrl(row.photo?.url);item.quantity+=row.quantity;item.sen+=row.quantity*row.unitCostSen;
-    items.set(key,item);
-  }
-  const rows=[...items.values()],qty=rows.reduce((s,r)=>s+r.quantity,0),sen=rows.reduce((s,r)=>s+r.sen,0);
+function renderDayLine(line,report,cost,maximum,selected){
+  const panel=$('day'+line),{products:rows,quantity:qty,sen}=report;
   const value=r=>cost?r.sen:r.quantity,total=cost?sen:qty;
   const percent=n=>total?new Intl.NumberFormat(locale(),{style:'percent',maximumFractionDigits:1}).format(n/total):'';
   panel.innerHTML=`<h3 id="daySummary${line}"><strong>${line}</strong><span>${cost?count(qty):money(sen)}</span>${cost?money(sen):count(qty)}</h3>`;
   if(!rows.length){
     panel.insertAdjacentHTML('beforeend',`<p class="empty">${t('廃却の登録はありません')}</p>`);
+    return;
+  }
+  if(dayView.mode==='hour'){
+    renderHourly(line,report,cost,maximum,selected);
     return;
   }
   // Alternate by size and anchor the split at 6 o'clock. Each side follows its arcs top to bottom.
@@ -429,6 +441,106 @@ function renderDayLine(line,catalogId,day){
     plugins:[{id:'dayLinks',afterRender:drawDayLinks}]});
   dayCharts.push(chart);
   dayResize.observe(panel.querySelector('.day-diagram'));
+}
+function renderHourly(line,report,cost,maximum,selected){
+  const panel=$('day'+line),field=cost?'hourlyCost':'hourlyQuantity',format=cost?money:count;
+  const totals=report[field],peak=Math.max(...totals);
+  const clock=h=>String(h).padStart(2,'0')+':00',range=h=>clock(h)+'–'+clock(h+1);
+  if(report.unknownQuantity){
+    panel.insertAdjacentHTML('beforeend',`<div class="hour-unknown">${t('時刻不明')}：${money(report.unknownCost)} · ${count(report.unknownQuantity)}</div>`);
+  }
+  if(report.unknownQuantity===report.quantity){
+    panel.insertAdjacentHTML('beforeend',`<p class="empty">${t('時刻の記録がありません')}</p>`);
+    return;
+  }
+  const peakLabel=peak?`<strong>${t('ピーク')} ${range(totals.indexOf(peak))} · ${format(peak)}</strong>`:'';
+  panel.insertAdjacentHTML('beforeend',`
+    <div class="hour-caption"><span>${t('登録時刻（日本時間）')}</span>${peakLabel}</div>
+    <div class="hour-plot"><canvas id="hours${line}" role="img" aria-label="${line} ${t('時間帯別')} ${t(cost?'金額（円）':'個数')}"></canvas></div>
+    <div class="hour-selection">
+      <select aria-label="${line} ${t('時間帯別')}">${totals.map((_,h)=>`<option value="${h}">${range(h)}</option>`).join('')}</select>
+      <strong></strong>
+    </div><div class="hour-products"></div>`);
+  const picker=panel.querySelector('select');
+  function chooseHour(hour){
+    dayView.hour=hour;
+    for(const chart of dayCharts)chart.showHour(hour);
+  }
+  picker.value=String(selected);
+  picker.onchange=()=>chooseHour(Number(picker.value));
+  const products=report.products.sort((a,b)=>a.key.localeCompare(b.key,locale(),{numeric:true}));
+  function details(hour){
+    const rows=products.filter(r=>r.hourlyQuantity[hour]).sort((a,b)=>b[field][hour]-a[field][hour]);
+    panel.querySelector('.hour-selection strong').textContent=money(report.hourlyCost[hour])+' · '+count(report.hourlyQuantity[hour]);
+    panel.querySelector('.hour-products').innerHTML=rows.map(r=>{
+      const photo=r.url?`<img src="${esc(r.url)}" alt="${esc(r.name||r.key)}">`:`<span class="missing">${t('写真未登録')}</span>`;
+      return `<div class="hour-product" style="--key:${productColor(r.key)}">${photo}<div><b>${esc(r.key)}</b><small>${esc(r.name)}</small>
+        <strong>${format(r[field][hour])}</strong> · ${cost?count(r.hourlyQuantity[hour]):money(r.hourlyCost[hour])}</div></div>`;
+    }).join('')||`<p class="muted">${t('廃却の登録はありません')}</p>`;
+  }
+  details(selected);
+  const labels=[],hours=totals.map((_,i)=>i).sort((i,j)=>totals[j]-totals[i]);
+  const highlight={id:'scrapHour',
+    beforeDatasetsDraw({ctx,chartArea:a,scales:{x}}){
+      const hour=Number(picker.value),width=x.getPixelForValue(1)-x.getPixelForValue(0);
+      ctx.save();ctx.fillStyle='#e5f3f2';
+      ctx.fillRect(x.getPixelForValue(hour)-width/2,a.top,width,a.height);ctx.restore();
+    },
+    afterDatasetsDraw({ctx,chartArea:a,scales:{x,y}}){
+      const size=a.width<450?12:16,h=size*2+6;
+      labels.length=0;
+      ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+      // Reserve the selected label first, then fit the largest totals without overlapping.
+      const current=Number(picker.value);
+      for(const hour of [current,...hours.filter(i=>i!==current)]){
+        if(!report.hourlyQuantity[hour])continue;
+        const value=totals[hour],text=format(value);
+        ctx.font=`700 ${size}px system-ui,sans-serif`;
+        const w=Math.max(ctx.measureText(text).width,ctx.measureText(clock(hour)).width)+6;
+        const top=y.getPixelForValue(cost?value/100:value)-h-3;
+        const gap=(x.getPixelForValue(1)-x.getPixelForValue(0))*.4+2;
+        let min=a.left,max=a.right;
+        for(const other of hours){
+          if(totals[other]<=value)break;
+          if(other<hour)min=Math.max(min,x.getPixelForValue(other)+gap);
+          if(other>hour)max=Math.min(max,x.getPixelForValue(other)-gap);
+        }
+        if(max-min<w&&hour!==current)continue;
+        const left=Math.max(a.left,Math.min(a.right-w,Math.max(min,Math.min(x.getPixelForValue(hour)-w/2,max-w))));
+        if(labels.some(b=>left<b.left+b.w+2&&left+w+2>b.left&&Math.abs(top-b.top)<h+2))continue;
+        labels.push({hour,left,top,w,h});
+        ctx.fillStyle=hour===current?'#17634e':'#fffffff2';ctx.fillRect(left,top,w,h);
+        ctx.fillStyle=hour===current?'white':'#172a30';ctx.fillText(text,left+w/2,top+size/2+2);
+        ctx.font=`600 ${size-1}px system-ui,sans-serif`;ctx.fillText(clock(hour),left+w/2,top+h-size/2-2);
+      }
+      ctx.restore();
+    },
+    afterEvent(chart,{event,replay}){
+      if(replay||event.type!=='click')return;
+      const {x,y}=event,a=chart.chartArea;
+      const label=labels.find(b=>x>=b.left&&x<=b.left+b.w&&y>=b.top&&y<=b.top+b.h);
+      if(label)chooseHour(label.hour);
+      else if(x>=a.left&&x<a.right&&y>=a.top&&y<=chart.scales.x.bottom)chooseHour(chart.scales.x.getValueForPixel(x));
+    }
+  };
+  const datasets=products.map(r=>({label:r.key+' '+r.name,backgroundColor:productColor(r.key),
+    data:r[field].map(n=>cost?n/100:n),productKey:r.key}));
+  const chart=new window.Chart($('hours'+line),{type:'bar',plugins:[highlight],
+    data:{labels:totals.map((_,h)=>clock(h)),datasets},options:{
+      responsive:true,maintainAspectRatio:false,animation:false,locale:locale(),
+      layout:{padding:{top:44}},
+      scales:{
+        x:{stacked:true,grid:{display:false},ticks:{maxRotation:0,autoSkipPadding:8,color:'#324249',font:{weight:'600'}}},
+        y:{stacked:true,beginAtZero:true,suggestedMax:maximum/(cost?100:1),ticks:cost?{}:{precision:0},title:{display:true,text:t(cost?'金額（円）':'個数')}}
+      },
+      plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,filter:item=>item.parsed.y>0,callbacks:{
+        title:items=>items.length?range(items[0].dataIndex):'',
+        label:item=>item.dataset.label+': '+format(products[item.datasetIndex][field][item.dataIndex]),
+        footer:items=>items.length?t('合計')+': '+format(totals[items[0].dataIndex]):''
+      }}}
+    }});
+  chart.showHour=hour=>{picker.value=String(hour);details(hour);chart.draw();};
+  dayCharts.push(chart);
 }
 function drawDayLinks(chart){
   const diagram=chart.canvas.closest('.day-diagram'),svg=diagram.querySelector('.day-links');
@@ -609,7 +721,9 @@ async function copyCatalog(event){
   catch(error){$('copyError').textContent=report(error);}finally{setBusy(false);}
 }
 function bind(){
-  $('dayPicker').addEventListener('change',renderDayBreakdown);
+  $('dayPicker').addEventListener('change',()=>{dayView.hour=null;renderDayBreakdown();});
+  for(const b of $('dayModes').children)b.onclick=()=>{dayView.mode=b.dataset.dayMode;renderDayBreakdown();};
+  for(const b of $('dayMetrics').children)b.onclick=()=>{dayView.metric=b.dataset.dayMetric;renderDayBreakdown();};
   $('dayBreakdown').addEventListener('close',clearDayCharts);
   $('dayBreakdown').addEventListener('error',event=>{
     if(event.target.tagName!=='IMG')return;

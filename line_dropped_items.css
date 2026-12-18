@@ -96,6 +96,34 @@ dialog{width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding
 #dayBreakdown{width:min(2000px,calc(100% - 16px));max-width:none;padding:0}
 #dayBreakdown .dialog-head{position:sticky;top:0;z-index:2;background:white;padding:12px 18px;margin:0;border-bottom:1px solid var(--line)}
 #dayPicker{width:auto;max-width:50%;margin-right:auto;font-size:18px;font-weight:700}
+#dayBreakdown .segments{width:auto}
+#dayBreakdown .segments button{white-space:nowrap;flex:auto}
+#dayBreakdown .segments button[aria-pressed=true]{background:#17634e;color:white}
+.hour-caption,.hour-selection{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:12px 0;color:var(--muted);font-size:14px}
+.hour-caption strong{color:#126151;font-size:17px}
+.hour-unknown{padding:6px 10px;background:#fff2dd;color:#804711;margin-top:8px;font-size:14px}
+.hour-plot{position:relative;height:clamp(205px,37dvh,440px);min-width:0}
+.hour-plot canvas{cursor:pointer}
+.hour-selection{margin-top:12px;border-top:1px solid var(--line);color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+.hour-selection select{width:auto;min-height:38px;padding:6px 10px;font-size:16px;font-weight:700;background:#e6f3f1;border-color:#9dbebb}
+.hour-products{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(184px,100%),1fr));gap:10px}
+.hour-product{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;font-size:14px}
+.hour-product img,.hour-product .missing{width:70px;height:70px;object-fit:contain;background:#f4f6f6;border:3px solid var(--key);border-radius:6px;flex:none}
+.hour-product .missing{display:grid;place-items:center;font-size:11px;text-align:center}
+.hour-product b,.hour-product strong{font-size:17px}
+.hour-product small{display:block;color:var(--muted);font-size:13px}
+@container(min-width:750px) and (max-width:900px){
+  .hour-product{gap:6px;font-size:13px}.hour-product img,.hour-product .missing{width:56px;height:56px}
+  .hour-product b,.hour-product strong{font-size:15px}
+}
+@media(max-width:920px){
+  #dayBreakdown .dialog-head{flex-wrap:wrap}
+  #dayBreakdown .segments{order:2;flex:1 0 40%}
+  #dayBreakdown .segments button{white-space:normal;padding:5px;min-width:0}
+  #dayPicker{max-width:44%}
+  .hour-selection{font-size:16px}.hour-selection select{font-size:14px;padding:5px}
+  .hour-caption strong{font-size:15px}.hour-plot{height:220px}
+}
 .day-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .day-pair section{container-type:inline-size;display:flex;flex-direction:column;padding:0 14px 12px}
 #dayNL{border-left:1px solid var(--line)}

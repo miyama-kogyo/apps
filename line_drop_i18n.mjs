@@ -1,5 +1,11 @@
 // Japanese source labels are stable keys; product/master data is never translated.
 export const messages={
+  '製品別':['By product','ตามชิ้นงาน','Por produto'],
+  '時間帯別':['By hour','รายชั่วโมง','Por hora'],
+  '時刻不明':['Time unknown','ไม่ทราบเวลา','Horário desconhecido'],
+  '登録時刻（日本時間）':['Registration time (JST)','เวลาบันทึก (ญี่ปุ่น)','Horário de registro (Japão)'],
+  'ピーク':['Peak','สูงสุด','Pico'],
+  '時刻の記録がありません':['No recorded times','ไม่มีข้อมูลเวลา','Sem horários registrados'],
   '廃却品の通知':['Scrap notifications','แจ้งเตือนของเสีย','Notificações de refugo'],
   'この端末で受け取るライン':['Lines for this device','ไลน์ที่แจ้งเตือนในอุปกรณ์นี้','Linhas para este dispositivo'],
   '部署・ライン名で検索':['Find department or line','ค้นหาแผนกหรือไลน์','Buscar setor ou linha'],

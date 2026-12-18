@@ -228,7 +228,8 @@ const repo=path.resolve(__dirname,'..');
  await p.evaluate(()=>{
    const e=records.get('lineDropEvents/a');e.photo={url:'https://firebasestorage.googleapis.com/v0/b/test/o/shared'};
    records.set('lineDropEvents/current',{...e,dateKey:new Date().toISOString().slice(0,10),quantity:2});
-   records.set('lineDropEvents/duplicate',{...e,quantity:1,unitCostSen:200});notifyMasters();
+   for(const key of ['a','b','c'])records.get('lineDropEvents/'+key).occurredAt=new Date(e.dateKey+'T08:30:00+09:00');
+   records.set('lineDropEvents/duplicate',{...e,quantity:1,unitCostSen:200,occurredAt:new Date(e.dateKey+'T14:12:00+09:00')});notifyMasters();
  });
  assert.deepEqual(await drawnTotals(),[['15円'],['12円']]);
  const pieValues=()=>p.evaluate(()=>['NK','NL'].map(line=>Chart.getChart('dayPie'+line)?.data.datasets[0].data.slice().sort((a,b)=>b-a)||[]));
@@ -249,6 +250,22 @@ const repo=path.resolve(__dirname,'..');
  await p.click('#compareNKTotal button');assert.deepEqual(await pieValues(),[[1400,100],[1200]]);
  assert.equal(await p.locator('#dayNK img').count(),1);assert.equal(await p.locator('#dayNK .missing').count(),1);
  assert(await linkedPhotos());
+ await p.click('[data-day-mode="hour"]');
+ assert(await p.evaluate(()=>{
+   const [nk,nl]=['NK','NL'].map(k=>Chart.getChart('hours'+k));
+   return nk.scales.y.max===nl.scales.y.max&&nk.data.labels.length===24&&nk.options.scales.y.stacked
+     &&nk.data.datasets[0].backgroundColor===nl.data.datasets[0].backgroundColor
+     &&nk.data.datasets[0].data[8]===12&&nk.data.datasets[1].data[8]===1&&nl.data.datasets[0].data[8]===12;
+ }));
+ assert.equal(await p.locator('#dayNK .hour-product').count(),2);
+ const pos=await p.locator('#hoursNK').evaluate(el=>{const c=Chart.getChart(el);return {x:c.scales.x.getPixelForValue(14),y:c.chartArea.bottom-4};});
+ await p.locator('#hoursNK').click({position:pos});
+ assert.deepEqual(await p.locator('.hour-selection select').evaluateAll(els=>els.map(el=>el.value)),['14','14']);
+ assert.equal(await p.locator('#dayNK .hour-product').count(),1);assert.equal(await p.locator('#dayNL .hour-product').count(),0);
+ await p.click('[data-day-metric="quantity"]');
+ assert.equal(await p.evaluate(()=>Chart.getChart('hoursNK').data.datasets[0].data[8]),3);
+ await p.selectOption('#dayPicker',String(monday.getUTCDate()-1));
+ assert.equal(await p.locator('#dayNK .hour-unknown').count(),1);assert.equal(await p.locator('.day-pair canvas').count(),0);
  await p.selectOption('#dayPicker','0');assert.equal(await p.locator('.day-pair .empty:visible').count(),2);
  assert.deepEqual(await pieValues(),[[],[]]);await p.keyboard.press('Escape');
  const clickDay=async(line,index)=>{
@@ -284,6 +301,8 @@ const repo=path.resolve(__dirname,'..');
    const nk=await p.locator('#dayNK').boundingBox(),nl=await p.locator('#dayNL').boundingBox();
    assert(phone?nl.y>=nk.y+nk.height:nl.x>=nk.x+nk.width&&Math.abs(nl.y-nk.y)<2);
    assert(await linkedPhotos());
+   await p.click('[data-day-mode="hour"]');assert.equal(await p.locator('.hour-plot canvas:visible').count(),2);
+   await p.click('[data-day-mode="product"]');assert(await linkedPhotos());
    assert(await p.locator('#dayBreakdown').evaluate(d=>d.scrollWidth<=d.clientWidth));await p.click('#dayBreakdown [data-close]');
    assert((await p.locator('#chartZoomTitle').innerText()).includes(line));assert(await p.locator('#chartZoom').evaluate(d=>d.scrollWidth<=d.clientWidth));
    assert(await p.locator('#chartZoom #compareLegend').count());await p.click('#chartZoom [data-close]');

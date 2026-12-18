@@ -1,7 +1,21 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,comparisonDates} from '../line_scrap_report.mjs';
+import {monthRange,monthlyReport,reportCsv,priorBestScores,reportHeatScale,comparisonDates,dayReport} from '../line_scrap_report.mjs';
 const event=(dateKey,quantity,unitCostSen,extra={})=>({serialNo:'6342',productName:'Part',kind:'part',recordType:'scrap',dateKey,quantity,unitCostSen,...extra});
+test('hourly scrap reconciles to daily totals without counting historical placeholders at midnight',()=>{
+  const day='2026-12-17',at=iso=>({toDate:()=>new Date(iso)});
+  const row=event(day,2,123,{catalogId:'NK',occurredAt:at('2026-12-16T15:00:00Z')});
+  const report=dayReport([row,{...row,quantity:1,unitCostSen:153,occurredAt:at('2026-12-16T15:59:59Z')},
+    {...row,occurredAt:at('2026-12-17T14:59:59Z')},
+    {...row,submissionId:'12345678-0000-5000-a000-000000000000'},
+    {...row,occurredAt:null},{...row,occurredAt:at('2026-12-17T15:00:00Z')},
+    {...row,recordType:'drop'},{...row,catalogId:'NL'},{...row,dateKey:'2026-12-16'}],'NK',day);
+  assert.equal(report.products.length,1);
+  assert.equal(report.hourlyQuantity[0],3);assert.equal(report.hourlyCost[0],399);
+  assert.equal(report.products[0].hourlyCost[23],246);assert.equal(report.unknownQuantity,6);
+  assert.equal(report.hourlyCost.reduce((a,b)=>a+b)+report.unknownCost,report.sen);
+  assert.equal(report.quantity,11);
+});
 test('comparison markers follow the Tokyo date and only appear in their own month',()=>{
   const now=new Date('2027-01-03T15:00:00Z');
   const jan=comparisonDates('2027-01','ja-JP',now);
