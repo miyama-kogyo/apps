@@ -353,11 +353,13 @@
       current=null;$('faFields').hidden=true;$('faState').replaceChildren();$('faScanError').textContent='';
       for(const id of ['faNumber','faSku','faLot','faReason','faImage','faWho'])$(id).value='';
     }
-    function open(id=''){
-      if(working)return;
-      expected=id;blank();$('faCode').value='';scan.showModal();$('faCode').focus();
+    function open(id='',autoCamera=false){
+      if(working||scan.open)return;
+      expected=id;blank();$('faCode').value='';scan.showModal();
+      if(autoCamera)void startCamera();
+      else $('faCode').focus();
     }
-    $('faEntry').onclick=()=>open();
+    $('faEntry').onclick=()=>open('',true);
     $('faCode').oninput=blank;
     scan.addEventListener('close',()=>{stopCamera();blank();$('faCode').value='';expected='';});
     $('faRole').onchange=()=>{
@@ -412,6 +414,7 @@
     function cameraError(session,error){
       if(camera!==session)return;
       stopCamera();
+      $('faCode').focus();
       const messages={
         NotAllowedError:'ブラウザーと端末の設定でカメラの使用を許可し、もう一度お試しください。',
         SecurityError:'ブラウザーでカメラの使用が制限されています。Web版を開いてお試しください。',
@@ -450,6 +453,7 @@
       if(working||!scan.open)return;
       stopCamera();blank();$('faCode').value='';
       if(!navigator.mediaDevices?.getUserMedia){
+        $('faCode').focus();
         $('faScanError').textContent='この画面ではカメラを使用できません。Web版を開くか、画像またはUSBリーダーを使ってください。';
         return;
       }
@@ -481,7 +485,10 @@
         devices.hidden=false;
       }catch(error){cameraError(session,error);}
     }
-    cameraButton.onclick=()=>camera?stopCamera():startCamera();
+    cameraButton.onclick=()=>{
+      if(camera){stopCamera();$('faCode').focus();}
+      else void startCamera();
+    };
     devices.onchange=()=>startCamera(devices.value);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
     window.addEventListener('pagehide',stopCamera);
