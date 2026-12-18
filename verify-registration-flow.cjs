@@ -37,12 +37,14 @@ const context = vm.createContext({document, console, Set, Map, selectedFile:{nam
   additionalDistributionDepartments:new Set(),additionalDistributionGroups:new Set(),
   plannedRoute:[],plannedExcludedChecklist:new Map(),
   parseDepartmentEmails:v=>v?v.split(','):[],
+  firstArticleUI:null,
   buildRecordChecklist:()=>[{label:'安全面を確認',key:'a'}],
   planQualityEvaluationRequired:()=>document.getElementById('planQualityEvaluation').value==='yes',
   escapeHtml:v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
   buildDepartmentRoute:()=>({}),routeCheckLabels:step=>[...(step.presets||[]),...(step.checks?[step.checks]:[])],
 });
 context.escapeAttr=context.escapeHtml;
+vm.runInContext(fn('buildAdditionalDepartmentInstructions'),context);
 for (const name of ['routeDepartmentNames','selectedDistributionDepartments','selectedDistributionGroups','renderDistributionDepartments','inheritedPlanLogisticsInstructions','selectedPlanLogisticsInstructions','renderPlanLogisticsPreview','updatePlanDateMode','showConfirmDialog']) vm.runInContext(fn(name),context);
 const set=(id,value)=>document.getElementById(id).value=value;
 set('planType','planned');set('planDepartment','品質');set('planDepartmentOccur','1G');set('planQualityEvaluation','yes');
@@ -83,7 +85,7 @@ context.plannedRoute.push({department:'物流G',presets:['明示添付'],checks:
 context.renderPlanLogisticsPreview();context.showConfirmDialog();
 const confirmation=document.getElementById('confirmContent').textContent;
 assert(confirmation.includes('1Gの確認項目'));
-assert(confirmation.includes('物流Gの確認項目'));
+assert(confirmation.includes('物流Gへの指示（メール）'));
 assert(confirmation.includes('追加の物流確認'));
 assert(confirmation.includes('自由記入 <test>'));
 assert(confirmation.includes('test.xlsx'));

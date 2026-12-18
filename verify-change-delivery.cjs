@@ -26,7 +26,7 @@ console.log('PASS delivery: QR type/ID, optional management, logistics route che
 const labelItem={...item,_id:'preview',boxLabelTitle:'脱水素廃止',serialNo:'1234',lineName:'94-300'};
 const html=core.labelHtml(labelItem,'data:image/png;base64,AAAA',8);
 assert.equal((html.match(/class="box-label"/g)||[]).length,8);
-assert.match(html,/grid-template-columns:repeat\(2,94.5mm\)/);assert.match(html,/grid-auto-rows:65mm/);
+assert.match(html,/grid-template-columns:repeat\(2,105mm\)/);assert.match(html,/grid-template-rows:repeat\(4,74\.25mm\)/);
 assert.equal(core.defaultLabelNote,'※このカードは最終工程までつけてください');
 assert.match(html,/width:19mm;height:19mm;border:1.5pt solid #000;border-radius:50%/);
 assert.ok(html.includes(core.defaultLabelNote));assert.ok(!html.includes('品質（三吉）'));

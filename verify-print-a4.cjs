@@ -11,7 +11,8 @@ const slice = (a, b) => { const start = html.indexOf(a), end = html.indexOf(b, s
 let printed = '';
 const ctx = {
   window: { open: () => ({ closed: false, document: { body: {}, open() {}, write(h) { printed = h; }, close() {} } }) },
-  console, Date, getRecordChecklist: x => x.checklistItems,
+  console, Date, getRecordChecklist: x => x.checklistItems, workflowStateLabel: () => '発生部署 対応待ち',
+  hasDepartmentRoute: x => x.workflowVersion==='department_route_v1',
   boardStatus: () => '事後チェック待ち', approvalStatusOf: x => x.approvalStatus,
   approvalStatusLabel: () => '発生部署 対応待ち', getProposalDate: () => '2026-10-12',
   actualSwitchLabel: () => '未記録', buildWorkflowUrl: () => 'https://example.com/workflow',

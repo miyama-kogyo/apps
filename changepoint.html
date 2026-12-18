@@ -1198,6 +1198,7 @@
       <nav class="board-nav" aria-label="画面選択">
         <span class="board-nav-current" aria-current="page">管理ボード</span>
         <button type="button" class="menu-card" data-screen="timeline">履歴を検索</button>
+        <button type="button" id="faEntry" hidden>初品エフ照合</button>
         <button type="button" class="menu-card" data-screen="calendar">計画カレンダー</button>
         <button type="button" class="menu-card" data-screen="master">マスター管理</button>
       </nav>
@@ -1375,6 +1376,7 @@
         <form id="plannedForm">
           <section class="registration-section" aria-labelledby="registrationSubject">
             <h3 id="registrationSubject">1. 変更する内容・対象</h3>
+            <div class="fa-panel" hidden id="faImport"></div>
             <div class="form-row">
               <div class="form-group">
                 <label for="planType">計画区分<span class="required">*</span></label>
@@ -1844,6 +1846,8 @@
   <script src="change-delivery-core.js?v=20261201-balanced-label"></script>
   <script src="change-label-export.js?v=20261201-balanced-label"></script>
   <script src="change-quality-mail.js?v=20261208-1"></script>
+  <script src="change-first-article.js?v=20261218-1"></script>
+  <script src="change-first-ui.js?v=20261218-1"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -2777,7 +2781,7 @@
       return `<button type="button" class="board-change" data-change-id="${escapeAttr(p._id)}" style="--category-color:${color}">
         <span class="board-change-top"><span><span class="board-category">${escapeHtml(p.category||'未分類')}</span> ${p.type==='planned'?'計画':'計画外'}</span><span>${escapeHtml(changeDisplayTime(p))}</span></span>
         <span class="board-change-line">${escapeHtml(p.lineName||'ライン未設定')}</span>
-        <span class="board-change-serial">整理No. ${escapeHtml(p.serialNo||'未設定')}</span>
+        <span class="board-change-serial">整理No. ${escapeHtml(p.serialNo||'未設定')}${p.firstArticle&&window.FirstArticle?' ｜ 初品 '+FirstArticle.status(p.firstArticle):''}</span>
         <span class="board-change-content">${escapeHtml(p.content||'内容未登録')}</span>
         <span class="board-change-meta"><span class="board-change-context"><span>${escapeHtml(p.department||'部署未設定')}</span><span class="board-change-date">${escapeHtml(changeDisplayDate(p)||'日程未確定')}</span></span><span class="board-status ${boardCompleted(p)?'done':''}">${boardStatus(p)}</span></span>
       </button>`;
@@ -3034,7 +3038,28 @@
       });
     }
 
+    let firstArticleUI=null;
     function setupPlannedForm(){
+      try{
+        firstArticleUI=window.setupFirstArticle?.({
+          db,doc,getDocFromServer,runTransaction,serverTimestamp,qr:createQrDataUrl,
+          actor:()=>localStorage.getItem('changepointActorName')||'',
+          refresh(id,firstArticle){
+            if(currentDetailItem?._id===id && document.getElementById('detailModal').classList.contains('active')){
+              const section=document.querySelector('#detailBody .fa-panel');
+              if(section){
+                currentDetailItem={...currentDetailItem,firstArticle};
+                section.outerHTML=firstArticleUI.details(currentDetailItem);
+                firstArticleUI.bind(currentDetailItem);
+              }
+            }
+          }
+        });
+        if(firstArticleUI){
+          document.getElementById('faEntry').hidden=false;
+          document.getElementById('faImport').hidden=false;
+        }
+      }catch(error){console.error('初品照合の初期化に失敗しました',error);}
       document.getElementById('btnPrintLater').addEventListener('click', () => document.getElementById('registrationPrintDialog').close());
       const printRegistered = async () => {
         if (!lastRegisteredPlanned) return;
@@ -3090,6 +3115,7 @@
         const processName = document.getElementById('planProcessName').value.trim() || '';
         const content  = document.getElementById('planContent').value || '';
         const occurrenceDate = document.getElementById('planDate').value || '';
+        try{firstArticleUI?.validate(selectedFile);}catch(error){return showPlanRegistrationError(error.message,'faChoose');}
         if (!['planned','sudden'].includes(type))return showPlanRegistrationError('計画区分を選択してください','planType');
         if (!category && type === 'planned')return showPlanRegistrationError('変化点分類を選択してください','planCategory');
         if (!lineName)return showPlanRegistrationError('対象ライン名を入力してください','planLineName');
@@ -3270,6 +3296,7 @@
       const content  = document.getElementById('planContent').value || '';
       const occurrenceDate = document.getElementById('planDate').value || '';
       document.getElementById('confirmContent').innerHTML = `
+        ${firstArticleUI?.preview()||''}
         <div class="confirm-item"><div class="confirm-label">計画区分</div><div class="confirm-value">${type === 'planned' ? '計画' : '計画外'}</div></div>
         <div class="confirm-item"><div class="confirm-label">発信部署</div><div class="confirm-value">${escapeHtml(planneddepartment)}</div></div>
         ${type==='planned' && plannedRoute.length ? `<div class="confirm-item"><div class="confirm-label">対応・承認</div><div class="confirm-value">${[planneddepartment,department].map(escapeHtml).join(' → ')}</div></div><div class="confirm-item"><div class="confirm-label">追加部署（対応完了後）</div><div class="confirm-value">${routeDepartmentNames().map(escapeHtml).join('、')}<br>${escapeHtml(department)}の対応スタンプ後に一括メール配信。追加部署の対応・承認スタンプ不要</div></div>` : ''}
@@ -3467,9 +3494,17 @@
         logisticsInstruction:document.getElementById('planDeliveryRequired').value==='yes'?document.getElementById('planLogisticsInstruction').value.trim():'' };
       if (type === 'sudden') Object.assign(data,{workflowKind:'unplanned_response_v2',qualityCheckOnly:true,responseDepartment:'品質',approvalStatus:'draft',approvalRequestedAt:serverTimestamp(),postCheckRevision:0,checklistItems:[],excludedChecklistItems:[]});
       try{Object.assign(data,buildAdditionalDepartmentInstructions(planneddepartment,department));}catch(error){alert(error.message);return;}
+      let issued=null;
       registrationSaving = true;
       document.getElementById('btnRegisterPlanned').disabled = true;
       try{
+        firstArticleUI?.validate(selectedFile);
+        if(firstArticleUI?.active()){
+          issued=await firstArticleUI.save(data);
+          lastRegisteredPlanned=null;
+          lastDetailHtmlUrl=null;
+          setExportButtonEnabled(false);
+        }else{
         const docRef = await addDoc(collection(db, 'changepoints'), data);
         let documentUrl = '';
         if (selectedFile){
@@ -3480,6 +3515,7 @@
         lastRegisteredPlanned = { docId: docRef.id, ...data, documentUrl, createdAt:now, createdAtLocal: now.toISOString() };
         lastDetailHtmlUrl = null;
         setExportButtonEnabled(true);
+        }
         document.getElementById('plannedForm').reset();
         plannedFirstInstructions={presets:[],sampleCount:''};
         document.querySelectorAll('#planLogisticsSelections input').forEach(input=>{input.disabled=false;input.checked=false;delete input.dataset.explicit;});
@@ -3500,7 +3536,8 @@
         document.getElementById('filePreview').innerHTML = '';
       }catch(err){ alert('登録に失敗しました: ' + (err.message || err)); return; }
       finally{ registrationSaving = false; document.getElementById('btnRegisterPlanned').disabled = false; }
-      document.getElementById('registrationPrintDialog').showModal();
+      if(issued)firstArticleUI.showBatch(issued,true);
+      else document.getElementById('registrationPrintDialog').showModal();
     }
 
     function renderPlannedHistory(){
@@ -4730,6 +4767,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       document.getElementById('boxLogisticsInstruction').value=item.logisticsInstruction||'';
       document.getElementById('boxLabelTitle').value=item.boxLabelTitle||item.content||'';
       document.getElementById('boxLabelNote').value=item.boxLabelNote??ChangeDelivery.defaultLabelNote;
+      document.getElementById('boxDeliveryRequired').disabled=!!item.firstArticle;
       document.getElementById('boxDeliveryRequired').value=item.deliveryTrackingEnabled===true?'yes':'no';
       syncBoxDeliveryMode();
       document.getElementById('boxDeliveryResult').textContent=item.deliverySwitch?`切替便：${item.deliverySwitch.deliveryDate} / ${item.deliverySwitch.deliveryBin}便（明細・照合記録）`:'切替便：未記録';
@@ -4811,6 +4849,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const print=output===true,exportLabel=print||output==='pdf';
       const expected=boxCardItem,who=getActorName(false);if(!who)return;
       const enabled=document.getElementById('boxDeliveryRequired').value==='yes';
+      if(expected.firstArticle&&!enabled)throw Error('工変初品は切替管理が必要です。');
       if(exportLabel&&!enabled)return;
       const fields={deliveryTrackingEnabled:enabled,deliveryNotificationTargets:Array.from(document.querySelectorAll('#boxDeliveryTargets input:checked'),x=>x.value),logisticsInstructionSelections:Array.from(document.querySelectorAll('#boxLogisticsSelections input:checked'),x=>x.value),logisticsInstruction:document.getElementById('boxLogisticsInstruction').value.trim(),boxLabelTitle:document.getElementById('boxLabelTitle').value.trim(),boxLabelNote:document.getElementById('boxLabelNote').value.trim(),deliverySettingsUpdatedBy:who,deliverySettingsUpdatedAt:serverTimestamp()};
       const printCount=Number(document.getElementById('boxLabelCount').value);
@@ -4837,24 +4876,25 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       }catch(error){if(w&&!boxLabelExportItem)document.getElementById('boxLabelPreviewDialog').close();document.getElementById('boxCardStatus').textContent=(saved?'設定は保存しましたが、明示を出力できませんでした：':'保存できませんでした：')+error.message;}
       finally{boxCardSaving=false;['boxCardSave','boxCardPrint','boxCardPdf','boxCardClose','boxCardPreview'].forEach(id=>document.getElementById(id).disabled=false);}
     }
-    window.printChangeCard = async function(item = currentDetailItem){
+    window.printChangeCard = async function(item = currentDetailItem, batch = null){
       if (!item || (!['planned','sudden'].includes(item.type) && item.workflowManaged !== true)) return false;
       const w = window.open('', '_blank');
       if (!w){ alert('印刷画面を開けません。ポップアップを許可してもう一度印刷してください'); return false; }
       w.document.title = '変化点カードを準備中';
       w.document.body.textContent = '印刷画面を準備しています…';
-      const workflowUrl = buildWorkflowUrl(item._id);
-      let qrDataUrl = '';
-      let productionQrDataUrl = '';
+      const pages=[];
       try{
-        if(item.type !== 'sudden'){
-          qrDataUrl = await createQrDataUrl(workflowUrl);
-          productionQrDataUrl = await createQrDataUrl(buildProductionDateUrl(item._id));
+        for(const record of batch||[item]){
+          let qrDataUrl='',productionQrDataUrl='';
+          if(record.type !== 'sudden'){
+            qrDataUrl = await createQrDataUrl(buildWorkflowUrl(record._id));
+            productionQrDataUrl = await createQrDataUrl(buildProductionDateUrl(record._id));
+          }
+          if(w.closed)return false;
+          const ticket=(copyLabel,keeper)=>renderChangeTicket(record,copyLabel,keeper,qrDataUrl,productionQrDataUrl);
+          pages.push(`<div class="ticket-page"><div class="card-slot">${ticket('原本','発信部署')}</div><div class="cut">切り取り線</div><div class="card-slot">${ticket('コピー','発生部署')}</div></div>`);
         }
-      }
-      catch(e){ w.close(); console.error(e); alert('QRコードの生成に失敗しました。もう一度印刷してください'); return false; }
-      if (w.closed) return false;
-      const ticket = (copyLabel, keeper) => renderChangeTicket(item, copyLabel, keeper, qrDataUrl, productionQrDataUrl);
+      }catch(e){console.error(e);w.close();alert('QRコードの生成に失敗しました。もう一度印刷してください');return false;}
       const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>変化点カード</title><style>
         @page{size:A4 portrait;margin:8mm}
         *{box-sizing:border-box}
@@ -4893,7 +4933,8 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         .ticket.compact{gap:.7mm;padding:1.5mm 2.5mm}
         .ticket.compact th,.ticket.compact td{padding:.4mm .8mm}
         .ticket.compact .meta div{padding:.5mm .8mm}
-      </style></head><body><div class="card-slot">${ticket('原本','発信部署')}</div><div class="cut">切り取り線</div><div class="card-slot">${ticket('コピー','発生部署')}</div><script>
+        .ticket-page:not(:last-child){break-after:page}
+      </style></head><body>${pages.join('')}<script>
         function fitCards(){
           const cards=Array.from(document.querySelectorAll('.ticket'));
           cards.forEach(card=>{card.classList.remove('compact');card.style.height='';card.style.width='';card.style.transform='';card.style.transformOrigin='';card.style.left='';});
@@ -5087,7 +5128,9 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       }
       if (isCP && !directChecks) body += '<section id="evidenceHost" aria-label="評価エビデンス"></section>';
       if (isCP && !directChecks) body += '<section id="qualityEvaluationHost" aria-label="品質評価"></section>';
+      if(isCP && item.firstArticle && !qrMode && firstArticleUI)body=firstArticleUI.details(item)+body;
       document.getElementById('detailBody').innerHTML = body;
+      if(isCP && item.firstArticle && !qrMode)firstArticleUI?.bind(item);
       if (isCP && item.type === 'sudden' && !directChecks) renderRelatedAnomaly(item);
       if (isCP && !directChecks) renderEvidencePanel(item);
       if (isCP && !directChecks) renderQualityEvaluation(item);
@@ -5255,6 +5298,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
 
     window.openEditFromHistory = function(id) { openEditModal(id); };
     window.deleteChangepoint = async function(id) {
+      if(id.startsWith('tr_')){alert('工変初品の照合履歴は削除できません。取消を使用してください。');return false;}
       if (!confirm('この変化点を削除しますか？')) return false;
       try { await deleteDoc(doc(db, 'changepoints', id)); alert('削除しました'); return true; }
       catch (err) { alert('削除に失敗しました: ' + (err.message || err)); return false; }
@@ -5305,7 +5349,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
           <div class="form-group"><label>発生部署</label><select id="editDepartment"><option value="">選択</option>${masterDepartments.map(d => `<option value="${d}" ${item.department === d ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
           <div class="form-group"><label>ライン名</label><input type="text" id="editLineName" value="${escapeAttr(item.lineName || '')}" list="editLineList"><datalist id="editLineList">${masterLines.map(l => `<option value="${l}">`).join('')}</datalist></div>
         </div>
-        <div class="form-group"><label>整理No</label><input type="text" id="editSerialNo" value="${escapeAttr(item.serialNo || '')}"></div>
+        <div class="form-group"><label>整理No</label><input type="text" id="editSerialNo" ${item.firstArticle?'readonly':''} value="${escapeAttr(item.serialNo || '')}"></div>
         <div class="form-group"><label>変化点内容</label><textarea id="editContent" style="min-height:120px;">${escapeHtml(item.content || '')}</textarea></div>
         <div class="form-row">
           <div class="form-group"><label>実施予定日・実施日（計画は未確定可）</label><input type="date" id="editDate" value="${item.occurrenceDate || ''}"></div>

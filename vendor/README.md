@@ -1,3 +1,9 @@
+# First article import and QR scanning
+
+- pdfjs-dist 5.4.624, Apache 2.0, npm build/pdf.min.mjs and build/pdf.worker.min.mjs. Both are served as JavaScript modules with a .js extension. See pdfjs-LICENSE.txt.
+- jsqr 1.4.0, Apache 2.0, npm dist/jsQR.js. See jsQR-LICENSE.txt.
+- The PDF and QR image are parsed in the browser.
+
 # Label PDF export dependencies
 
 Loaded on demand by `change-label-export.js`. Label data is rendered in the

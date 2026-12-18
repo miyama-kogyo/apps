@@ -1,0 +1,284 @@
+(function(root){
+  'use strict';
+  const base=new URL('vendor/',document.currentScript.src);
+  const $=id=>document.getElementById(id);
+  const F=root.FirstArticle;
+  const esc=s=>String(s??'').replace(/[&<>"']/g,t=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[t]));
+  const btn=(id,text)=>'<button type="button" id="'+id+'">'+text+'</button>';
+  const modal=(id,title,body)=>{
+    const dialog=document.createElement('dialog');
+    dialog.id=id;dialog.className='fa-panel fa-dialog';
+    dialog.innerHTML='<div class="fa-head"><strong>'+title+'</strong>'+btn(id+'Close','閉じる')+'</div>'+body;
+    document.body.appendChild(dialog);
+    $(id+'Close').onclick=()=>dialog.close();
+    return dialog;
+  };
+  const style=document.createElement('style');
+  style.textContent=`
+  .fa-panel{background:#f5faf9;color:#193c3a;border:1px solid #a8ccc5;border-radius:10px;padding:16px;margin:12px 0 18px;font:14px/1.6 "Yu Gothic",Meiryo,sans-serif;overflow-wrap:anywhere;min-width:0}
+  .fa-panel [hidden]{display:none!important}
+  .fa-panel p{margin:.45em 0}.fa-head,.fa-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .fa-head{justify-content:space-between}.fa-head strong{font-size:17px}
+  .fa-panel button,.fa-panel a{background:white;color:#125b53;border:1px solid #84b2a8;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit;font-weight:700;text-decoration:none;display:inline-block}
+  .fa-panel button:hover,.fa-panel button:focus{background:#e1f2ee}
+  .fa-panel button:disabled{opacity:.5;cursor:wait}
+  .fa-panel #faChoose,.fa-panel #faSubmit,.fa-panel #faLabels,.fa-panel #faOpen{background:#115b54;color:white}
+  .fa-panel .fa-scroll{overflow:auto;max-height:310px;background:white;border:1px solid #c6ded8;margin:10px 0;border-radius:6px}
+  .fa-panel table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px;text-align:left}
+  .fa-panel th,.fa-panel td{background:white;color:#193c3a;text-align:left;padding:6px 9px;border-bottom:1px solid #dcebe8}
+  .fa-panel th{position:sticky;top:0;background:#e2f0ed;z-index:1}
+  .fa-panel tr:has(:checked) td{background:#f2f9f6}
+  .fa-panel input:not([type=checkbox]),.fa-panel select{font:inherit;color:#142c2a;background:white;padding:8px;width:100%;min-width:0;border:1px solid #9fbab6;border-radius:5px}
+  .fa-panel input[type=checkbox]{appearance:auto;width:19px;height:19px;accent-color:#146457;vertical-align:middle}
+  .fa-panel td input:not([type=checkbox]){width:135px;padding:4px}
+  .fa-panel label{display:block;margin:8px 0;color:inherit;font-weight:600}
+  .fa-panel [role=alert],.fa-panel .fa-stop{color:#a32914;font-weight:700}
+  .fa-panel .fa-tag{background:#d8efe8;color:#0a5449;padding:3px 8px;border-radius:4px;font-weight:700}
+  dialog.fa-dialog{position:fixed;inset:0;margin:auto;padding:20px;width:min(570px,96vw);max-height:90dvh;overflow:auto;text-align:left}
+  .fa-dialog::backdrop{background:#09221f88}
+  @media(max-width:580px){.fa-panel{padding:10px}.fa-panel th,.fa-panel td{padding:6px}.fa-panel .fa-name{display:none}}
+  `;
+  document.head.appendChild(style);
+  function setup(api){
+    if(!F)return null;
+    const serial=$('planSerialNo'),delivery=$('planDeliveryRequired');
+    const panel=$('faImport');
+    panel.innerHTML=`<div class="fa-head"><strong>TR 工程変更連絡書</strong>
+      <div class="fa-row">${btn('faChoose','PDFを取り込む')}<input id="faPdf" type="file" accept=".pdf,application/pdf" hidden>
+      <a id="faOriginal" target="_blank" rel="noopener" hidden>原本を見る</a>${btn('faClear','取込解除')}</div></div>
+      <p>回答書と対象品番リストを含むPDFから、品番ごとに変化点と〇初QRを発行します。PDFは端末内で読み取ります。</p>
+      <div id="faInfo" role="status"></div><div id="faError" role="alert"></div>
+      <div id="faList" hidden>
+      <div class="fa-row">${btn('faTargets','対象を全選択')}${btn('faNone','すべて解除')}<strong id="faCount"></strong></div>
+      <div class="fa-scroll"><table><thead><tr><th>発行</th><th>区分</th><th>品番</th><th>整理No.</th><th class="fa-name">品名</th><th>個別ライン</th></tr></thead><tbody id="faRows"></tbody></table></div>
+      <p>影響品番は必要な行のみ選択してください。個別ラインが空欄の行は下の対象ラインを使います。工程・日程・承認経路は共通です。</p>
+      <label><input type="checkbox" id="faVerified"> 原本の回答書No.・選択した品番・整理No.の組み合わせを確認しました</label>
+      </div>`;
+    let source=null,original=null,busy=false,invalid=false,blob='',saving=false;
+    const picked=()=>!source?[]:source.rows.filter(x=>x.selected);
+    const reset=()=>{
+      if(blob)URL.revokeObjectURL(blob);
+      blob='';source=null;invalid=false;
+      $('faPdf').value='';$('faOriginal').hidden=true;$('faOriginal').removeAttribute('href');
+      $('faList').hidden=true;$('faClear').hidden=true;$('faRows').replaceChildren();
+      $('faInfo').textContent=$('faError').textContent='';$('faVerified').checked=false;
+      if(original){
+        serial.readOnly=false;serial.value=original.serial;delivery.disabled=false;delivery.value=original.delivery;
+        original=null;delivery.dispatchEvent(new Event('change'));
+      }
+    };
+    reset();
+    const count=()=>{
+      const chosen=picked(),n=chosen.filter(r=>r.impact).length;
+      $('faCount').textContent='発行 '+chosen.length+' 件（対象 '+(chosen.length-n)+'・影響 '+n+'）';
+      serial.value=chosen.length===1?chosen[0].serial:'PDFから '+chosen.length+' 件';
+      $('faVerified').checked=false;
+    };
+    function select(targets){
+      source.rows.forEach((r,i)=>{$('faPick'+i).checked=r.selected=targets&&!r.impact;});
+      count();
+    }
+    $('faTargets').onclick=()=>select(true);
+    $('faNone').onclick=()=>select(false);
+    $('faChoose').onclick=()=>{if(!saving&&!busy)$('faPdf').click();};
+    $('faClear').onclick=()=>{if(!busy&&!saving)reset();};
+    $('faPdf').onchange=async e=>{
+      const file=e.target.files[0];if(!file||busy||saving)return;
+      reset();busy=true;$('faChoose').disabled=true;
+      $('faInfo').textContent='PDFから回答書No.と対象品番を確認しています…';
+      try{
+        const parsed=await F.readPdf(file);
+        const targets=parsed.rows.filter(x=>!x.impact).length;
+        original={serial:serial.value,delivery:delivery.value};
+        source=parsed;
+        serial.readOnly=true;delivery.value='yes';delivery.disabled=true;delivery.dispatchEvent(new Event('change'));
+        $('faInfo').innerHTML=`<p><span class="fa-tag">工変No. ${esc(parsed.number)}</span>　対象 ${targets} 品番 ／ 影響 ${parsed.rows.length-targets} 品番　${esc(file.name)}</p>`;
+        blob=URL.createObjectURL(new Blob([file],{type:'application/pdf'}));$('faOriginal').href=blob;$('faOriginal').hidden=false;
+        $('faRows').innerHTML=source.rows.map((r,i)=>`<tr><td><input aria-label="${esc(r.sku)}を発行" type="checkbox" id="faPick${i}"></td><td>${r.impact?'影響':'対象'}</td><td>${esc(r.sku)}</td><td><strong>${esc(r.serial)}</strong></td><td class="fa-name">${esc(r.name)}</td><td><input type="text" placeholder="共通" maxlength="60" id="faLine${i}" aria-label="${esc(r.sku)}のライン"></td></tr>`).join('');
+        source.rows.forEach((r,i)=>{
+          $('faPick'+i).onchange=e=>{r.selected=e.target.checked;count();};
+          $('faLine'+i).oninput=e=>{r.line=e.target.value.trim();$('faVerified').checked=false;};
+        });
+        select(true);$('faList').hidden=false;
+      }catch(err){
+        reset();invalid=true;$('faError').textContent='読取中止　'+err.message+'　別のPDFを選ぶか、取込解除してください。';
+      }finally{busy=false;$('faChoose').disabled=false;$('faClear').hidden=false;}
+    };
+    function validate(attachment){
+      if(busy||invalid)throw Error('PDFの読取が完了していません。');
+      if(!source)return;
+      if($('planType').value!=='planned')throw Error('工程変更連絡書の発行は「計画」を選んでください。');
+      if(attachment)throw Error('一括発行では関連資料の添付を外してください。取込PDFは送信されません。');
+      if(!picked().length||picked().length>100)throw Error('発行する品番を1～100件選択してください。');
+      if(!$('faVerified').checked)throw Error('原本と工変No.、品番、整理No.を確認し、確認欄にチェックしてください。');
+    }
+    function preview(){
+      if(!source)return '';
+      const rows=picked();
+      return `<section class="fa-panel"><b>工変No. ${esc(source.number)}　${rows.length} 件を一括発行</b>
+        <p>各品番に〇初QR・エフ添付を設定します。承認・通知は変化点ごとに処理されます。</p>
+        <div class="fa-scroll"><table><thead><tr><th>区分</th><th>品番</th><th>整理No.</th><th>ライン</th></tr></thead><tbody>
+        ${rows.map(r=>`<tr><td>${r.impact?'影響':'対象'}</td><td>${esc(r.sku)}</td><td>${esc(r.serial)}</td><td>${esc(r.line||$('planLineName').value)}</td></tr>`).join('')}</tbody></table></div></section>`;
+    }
+    async function save(data){
+      if(!source)return null;
+      if(!api.actor().trim())throw Error('登録者名を設定してください。');
+      saving=true;panel.inert=true;
+      try{
+        const records=await F.prepare(source.number,picked(),data);
+        const saved=await F.issue(api.db,api.doc,api.runTransaction,records);
+        reset();return saved;
+      }finally{saving=false;panel.inert=false;}
+    }
+    const done=modal('faDone','工変初品の一括印刷',`
+      <p id="faResult"></p><div class="fa-row">${btn('faLabels','〇初QRをまとめて印刷')}${btn('faCards','変化点カードを印刷')}</div>
+      <p>〇初QRは社内の製品箱に添付します。TR指定の初品エフは従来どおり記入してください。</p>
+      <div id="faDoneList" class="fa-scroll"></div><p id="faPrintError" role="alert"></p>`);
+    function showBatch(items,fresh=false){
+      items=items.filter(p=>!ChangeDelivery.canceled(p)).sort((x,y)=>x.firstArticle.index-y.firstArticle.index);
+      if(!items.length)return alert('印刷できる変化点がありません。');
+      $('faResult').textContent=items.length+(fresh?'件発行しました。':'件を再印刷します。')+'　〇初QRは各1枚、変化点カードは各1組です。';
+      $('faDoneList').innerHTML='<table><tbody>'+items.map(p=>'<tr><td>整理No. '+esc(p.serialNo)+'</td><td>'+esc(p.lineName)+'</td><td>'+esc(F.status(p.firstArticle))+'</td></tr>').join('')+'</tbody></table>';
+      $('faPrintError').textContent='';
+      $('faCards').onclick=async()=>{
+        $('faCards').disabled=true;
+        try{await window.printChangeCard(items[0],items);}finally{$('faCards').disabled=false;}
+      };
+      $('faLabels').onclick=async()=>{
+        const w=window.open('','_blank');
+        if(!w)return alert('印刷にはポップアップを許可してください。');
+        $('faLabels').disabled=true;w.document.body.textContent='〇初QRを準備しています…';
+        try{
+          const pages=[];let sheet;
+          for(const item of items){
+            const qr=await api.qr('MIYAMA-CP:1:'+item._id);
+            const page=new DOMParser().parseFromString(ChangeDelivery.labelHtml(item,qr,1),'text/html');
+            if(!sheet||sheet.querySelectorAll('.box-label').length===8){
+              sheet=page.querySelector('main');pages.push(sheet);
+            }else sheet.querySelector('.label-cell:empty').appendChild(page.querySelector('article'));
+            if(pages.length===1&&sheet.querySelectorAll('.box-label').length===1){
+              w.document.open();w.document.write('<!doctype html><html lang="ja"><head>'+page.head.innerHTML+'<style>.label-sheet:not(:last-child){break-after:page}</style></head><body></body></html>');w.document.close();
+            }
+          }
+          w.document.body.replaceChildren(...pages);
+          await Promise.all(Array.from(w.document.images,img=>img.decode()));await w.document.fonts.ready;
+          w.focus();w.print();
+        }catch(error){w.close();$('faPrintError').textContent=error.message;}
+        finally{$('faLabels').disabled=false;}
+      };
+      done.showModal();
+    }
+    const scan=modal('faScan','工変初品エフ照合',`
+      <p>社内カードの〇初QRを読み取ってください。承認用QRは使えません。</p>
+      <div class="fa-row"><input id="faCode" placeholder="〇初QRをスキャン" autocomplete="off" style="flex:1;min-width:110px">${btn('faRead','読取')}${btn('faPhoto','カメラ・画像')}</div>
+      <input type="file" accept="image/*" capture="environment" hidden id="faImage">
+      <div id="faState" aria-live="polite"></div><p id="faScanError" role="alert"></p>
+      <div id="faFields" hidden>
+        <label>作業<select id="faRole"></select></label>
+        <label>担当者名<input id="faWho" autocomplete="off" maxlength="40"></label>
+        <label>初品エフに記入された工変No.<input id="faNumber" autocomplete="off" placeholder="手書きの番号を入力"></label>
+        <label>現品の品番<input id="faSku" autocomplete="off"></label>
+        <label>現品のロット<input id="faLot" autocomplete="off" maxlength="80"></label>
+        <label>是正内容（再照合が必要です）<input id="faReason" maxlength="120" autocomplete="off"></label>
+        ${btn('faSubmit','照合して記録')}
+      </div>`);
+    let current=null,expected='',working=false;
+    function lock(flag){
+      working=flag;
+      for(const id of ['faScanClose','faSubmit','faRead','faPhoto','faCode'])$(id).disabled=flag;
+      $('faFields').inert=flag;
+    }
+    scan.oncancel=e=>{if(working)e.preventDefault();};
+    function blank(){
+      current=null;$('faFields').hidden=true;$('faState').replaceChildren();$('faScanError').textContent='';
+      for(const id of ['faNumber','faSku','faLot','faReason','faImage','faWho'])$(id).value='';
+    }
+    function open(id=''){
+      if(working)return;
+      expected=id;blank();$('faCode').value='';scan.showModal();$('faCode').focus();
+    }
+    $('faEntry').onclick=()=>open();
+    $('faCode').oninput=blank;
+    scan.addEventListener('close',()=>{blank();$('faCode').value='';expected='';});
+    $('faRole').onchange=()=>{
+      const role=$('faRole').value;
+      for(const [id,show] of Object.entries({faNumber:['qc','ship'].includes(role),faSku:['make','ship'].includes(role),faLot:['make','ship'].includes(role),faReason:role==='reset'})){
+        $(id).value='';$(id).closest('label').hidden=!show;
+      }
+      $('faSubmit').textContent=role==='reset'?'是正を記録して再照合へ':'照合して記録';
+    };
+    function active(snap){
+      if(!snap.exists()||!snap.data().firstArticle)throw Error('工変初品の登録がありません。');
+      const data=snap.data();
+      if(ChangeDelivery.canceled(data))throw Error('取消済みの変化点です。');
+      return data;
+    }
+    async function read(code){
+      if(working)return;
+      blank();lock(true);
+      try{
+        const id=ChangeDelivery.qrId(code);
+        if(!id||expected&&id!==expected)throw Error('対象の〇初QRを読み取ってください。');
+        const ref=api.doc(api.db,'changepoints',id);
+        const item=active(await api.getDocFromServer(ref)),a=item.firstArticle;
+        $('faState').innerHTML='<p class="fa-tag">整理No. '+esc(item.serialNo)+' ／ '+esc(item.lineName)+'　'+esc(F.status(a))+'</p><p>'+esc(item.content)+'</p>';
+        if(a.phase==='released')return;
+        const options=a.phase==='hold'?['reset']:a.qc&&a.make?['ship']:['qc','make'].filter(r=>!a[r]);
+        const names={qc:'品管 ｜ エフへの転記確認',make:'製造 ｜ 現品とロット登録',ship:'物流G ｜ 引渡し時の照合',reset:'是正確認 ｜ 保留解除'};
+        $('faRole').innerHTML=options.map(r=>'<option value="'+r+'">'+names[r]+'</option>').join('');
+        $('faRole').onchange();$('faWho').value=api.actor();current={ref,rev:a.rev};$('faFields').hidden=false;
+      }catch(err){$('faScanError').textContent=err.message;}
+      finally{lock(false);}
+    }
+    $('faRead').onclick=()=>read($('faCode').value);
+    $('faCode').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();read($('faCode').value);}};
+    $('faPhoto').onclick=()=>{$('faCode').value='';blank();$('faImage').click();};
+    $('faImage').onchange=async e=>{
+      const file=e.target.files[0];if(!file||working)return;lock(true);
+      try{
+        if(!root.jsQR)await import(new URL('jsQR-1.4.0.js',base));
+        const image=await createImageBitmap(file);
+        const canvas=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(image.width,image.height));
+        canvas.width=image.width*scale;canvas.height=image.height*scale;
+        const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close();
+        const data=ctx.getImageData(0,0,canvas.width,canvas.height);
+        const result=root.jsQR(data.data,data.width,data.height);
+        if(!result)throw Error('QRが見つかりません。明るい場所で大きく撮影してください。');
+        lock(false);await read(result.data);
+      }catch(error){$('faScanError').textContent=error.message;lock(false);}
+    };
+    $('faSubmit').onclick=async()=>{
+      if(working||!current)return;
+      const {ref,rev}=current;lock(true);
+      const input={role:$('faRole').value,who:$('faWho').value,sku:$('faSku').value,number:$('faNumber').value,lot:$('faLot').value,reason:$('faReason').value};
+      try{
+        const a=await api.runTransaction(api.db,async tx=>{
+          const item=active(await tx.get(ref)),next=await F.transition(item,rev,input);
+          tx.update(ref,{firstArticle:next,firstArticleUpdatedAt:api.serverTimestamp()});return next;
+        });
+        blank();$('faCode').value='';
+        const last=a.history.at(-1);
+        const message=a.phase==='hold'?last.result+'　出荷保留。現物と原本を確認し、是正後に再照合してください。':F.roles[input.role]+' 記録済　'+F.status(a)+(a.phase==='released'?'。通常のかんばん照合に進んでください。':'。次の作業では〇初QRを読み直してください。');
+        $(a.phase==='hold'?'faScanError':'faState').textContent=message;
+        api.refresh(ref.id,a);
+      }catch(error){$('faScanError').textContent=error.message;}
+      finally{lock(false);}
+    };
+    function details(item){
+      const a=item.firstArticle;
+      if(!a)return '';
+      return `<section class="fa-panel"><div class="fa-head"><strong>工変初品 ｜ ${esc(F.status(a))}</strong>
+        ${!ChangeDelivery.canceled(item)?btn('faOpen','〇初QRで照合'):''}</div>
+        <p>${a.impact?'影響':'対象'}品番　原本 ${esc(a.sourcePage)} ページ ／ 品管・製造の確認後、物流Gで引渡し照合</p>
+        <details><summary>照合履歴（${a.history.length}件）</summary>${a.history.map(h=>'<p>'+esc(new Date(h.at).toLocaleString('ja-JP'))+' '+esc(F.roles[h.role])+' '+esc(h.who)+' '+esc(h.result)+' '+esc(h.reason)+'</p>').join('')}</details>
+        ${btn('faReprint','同時発行分を再印刷')}</section>`;
+    }
+    function bind(item){
+      if($('faOpen'))$('faOpen').onclick=()=>open(item._id);
+      if($('faReprint'))$('faReprint').onclick=()=>showBatch((root.changepointData||[item]).filter(p=>p.firstArticle?.batchId===item.firstArticle.batchId));
+    }
+    return {validate,preview,save,showBatch,details,bind,active:()=>!!source};
+  }
+  root.setupFirstArticle=setup;
+})(globalThis);
+
