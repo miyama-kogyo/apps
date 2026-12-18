@@ -3,7 +3,8 @@ import {getAuth,signInAnonymously,setPersistence,browserLocalPersistence} from '
 import {getFirestore,doc,collection,getDocs,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js';
 import {getStorage,ref,uploadBytes,getDownloadURL} from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-storage.js';
 import {serialKey,sharedMasterIndex,mergeProductMasters,dateKey,money as formatMoney,parsePrice,unitCost,validateProducts,buildEntries,cloneProducts} from './line_drop_core.mjs?v=touch-2';
-import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=hourly-1';
+import {t,locale,initLanguage} from './line_drop_i18n.mjs?v=log-1';
+import {createEntryLog} from './line_scrap_log.mjs?v=log-1';
 import {setupNotifications} from './line_scrap_notifications.mjs?v=push-1';
 import {monthRange,monthlyReport,dayReport,reportCsv,priorBestScores,reportHeatScale,heatScale,comparisonDates} from './line_scrap_report.mjs?v=hourly-1';
 
@@ -97,7 +98,7 @@ function selectLine(){
   },error=>{if(token!==state.selectionToken)return;grid.style.minHeight='';state.catalogReady=false;refreshReady();banner(report(error));renderAll();});
   state.stopEvents=onSnapshot(query(collection(db,'lineDropEvents'),where('catalogId','==',state.line.id)),snap=>{
     if(token!==state.selectionToken)return;
-    state.events=snap.docs.map(item=>({id:item.id,...item.data()})).filter(item=>item.recordType==='scrap');state.eventsReady=true;renderMonthOptions();renderToday();renderHistory();
+    state.events=snap.docs.map(item=>({...item.data(),id:item.id})).filter(item=>item.recordType==='scrap');state.eventsReady=true;renderMonthOptions();renderToday();renderHistory();
   },error=>{state.eventsReady=false;banner(t('実績を読み込めません。{detail}',{detail:report(error)}));renderToday();renderHistory();});
   renderAll();
 }
@@ -171,6 +172,7 @@ async function submit(){
   finally{setBusy(false);renderGrid();updateSelection();}
 }
 function renderToday(){const rows=state.events.filter(row=>row.dateKey===dateKey());$('todayCount').innerHTML=state.eventsReady?`${sumQuantity(rows)}<span>${t('個')}</span>`:'--';$('todayCost').textContent=state.eventsReady?money(sumCost(rows)):'--';}
+const entryLog=createEntryLog({state,auth,t,locale,esc,safeUrl,money,count,lineLabel,setBusy,toast});
 function renderHistory(){
   $('openCompare').hidden=!(state.line?.department==='5G'&&['NK','NL'].includes(state.line.name));
   const scores=state.eventsReady?priorBestScores(state.events):null;
@@ -181,14 +183,14 @@ function renderHistory(){
     $(prefix+'Period').textContent=period?.dates.join(', ')||'';
   }
   let range;
-  try{range=monthRange($('reportMonth').value);}catch{currentReport=null;$('historyList').innerHTML=`<p class="empty">${t('対象月を選択してください')}</p>`;$('historyRanking').innerHTML='';$('monthlyTable').innerHTML='';monthlyChart?.destroy();monthlyChart=null;['historyQuantity','historyCost','historyRecords'].forEach(id=>$(id).textContent='--');$('exportReport').disabled=true;$('printReport').disabled=true;return;}
+  try{range=monthRange($('reportMonth').value);}catch{currentReport=null;entryLog.render([]);$('historyRanking').innerHTML='';$('monthlyTable').innerHTML='';monthlyChart?.destroy();monthlyChart=null;['historyQuantity','historyCost','historyRecords'].forEach(id=>$(id).textContent='--');$('exportReport').disabled=true;$('printReport').disabled=true;return;}
   const {from,to}=range;
   renderMonthlyReport(scores);
   const rows=state.events.filter(row=>(!from||row.dateKey>=from)&&(!to||row.dateKey<=to)).sort((a,b)=>(b.occurredAt?.seconds||0)-(a.occurredAt?.seconds||0));
   $('historyQuantity').textContent=state.eventsReady?count(sumQuantity(rows)):'--';$('historyCost').textContent=state.eventsReady?money(sumCost(rows)):'--';$('historyRecords').textContent=state.eventsReady?t('{count}件',{count:rows.length}):'--';
   const grouped=new Map();for(const row of rows){const total=grouped.get(row.serialNo)||{...row,quantity:0,cost:0};total.quantity+=row.quantity;total.cost+=row.quantity*row.unitCostSen;grouped.set(row.serialNo,total);}
   $('historyRanking').innerHTML=[...grouped.values()].sort((a,b)=>b.cost-a.cost).map(row=>`<article class="rank-item"><img src="${esc(safeUrl(row.photo?.url))}" alt="${esc(row.productName||row.serialNo)}" loading="lazy"><div><strong>${esc(row.serialNo)}</strong><p>${count(row.quantity)}</p><p>${money(row.cost)}</p></div></article>`).join('');
-  $('historyList').innerHTML=rows.map(row=>`<div class="history-row"><span>${esc(row.occurredAt?.toDate?.().toLocaleString(locale(),{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})||row.dateKey)}</span><div><strong>${esc(row.serialNo)}</strong><p class="muted">${esc(row.productName)}${row.kind==='assy'?' / Assy':''}</p></div><span>${count(row.quantity)}</span><span>${money(row.quantity*row.unitCostSen)}</span></div>`).join('')||`<p class="empty">${t(!state.line?'ラインを選択してください':!state.eventsReady?'実績を読み込み中...':'この期間の登録はありません')}</p>`;
+  entryLog.render(rows);
 }
 function renderMonthlyReport(scores){
   $('reportCaption').textContent=`${lineLabel(state.line)} / ${$('reportMonth').value}`;

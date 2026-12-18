@@ -7,7 +7,7 @@
   <link rel="icon" href="data:,">
   <link rel="manifest" href="./line-scrap.webmanifest">
   <link rel="apple-touch-icon" href="./assets/abn-notify-icon.png">
-  <link rel="stylesheet" href="line_dropped_items.css?v=hourly-1">
+  <link rel="stylesheet" href="line_dropped_items.css?v=log-1">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 </head>
@@ -39,7 +39,7 @@
       </div>
     </section>
     <section id="view-history" class="view">
-      <div class="section-heading"><div><p id="reportCaption" class="eyebrow"></p><h2>廃却品月次集計</h2></div><button id="refreshHistory" class="icon-button" aria-label="実績を再表示" title="実績を再表示"><i data-lucide="refresh-cw"></i></button></div>
+      <div class="section-heading log-heading"><div><p id="reportCaption" class="eyebrow"></p><h2>廃却品月次集計</h2></div><div class="actions"><button id="jumpLog" class="button secondary"><i data-lucide="history"></i>登録履歴</button><button id="refreshHistory" class="icon-button" aria-label="実績を再表示" title="実績を再表示"><i data-lucide="refresh-cw"></i></button></div></div>
       <div class="history-filters"><label>対象月<select id="reportMonth" required></select></label><div class="segments" aria-label="集計単位"><button data-report-metric="cost" aria-pressed="true">金額（円）</button><button data-report-metric="quantity" aria-pressed="false">個数</button></div><button id="openCompare" class="button secondary" hidden><i data-lucide="chart-column-stacked"></i>NK・NL比較</button><div class="actions"><button id="exportReport" class="icon-button" title="CSV出力" aria-label="CSV出力"><i data-lucide="download"></i></button><button id="printReport" class="icon-button" title="印刷" aria-label="印刷"><i data-lucide="printer"></i></button></div></div>
       <div class="metrics"><div><span>廃却金額</span><strong id="historyCost">¥0</strong></div><div><span>廃却品数</span><strong id="historyQuantity">0個</strong></div><div><span>登録件数</span><strong id="historyRecords">0件</strong></div></div>
       <div class="trend-layout">
@@ -51,7 +51,20 @@
       </div>
       <div class="section-heading compact"><h3>品目別・日別集計</h3><span id="reportMeasure" class="muted"></span></div><div id="heatKey" class="heat-key"></div><div id="monthlyTable" class="monthly-table" role="region" aria-label="品目別・日別集計" tabindex="0"></div>
       <div class="section-heading compact"><h3>製品別内訳</h3><span class="muted">登録時の単価</span></div><div id="historyRanking" class="history-ranking"></div>
-      <div class="section-heading compact"><h3>登録履歴</h3></div><div id="historyList" class="history-list"></div>
+      <section id="entryLog" aria-labelledby="logTitle" tabindex="-1">
+        <div class="section-heading compact"><h3 id="logTitle">登録履歴</h3><span id="logCaption" class="muted"></span></div>
+        <div class="log-filters">
+          <label>対象日<select id="logDate"></select></label>
+          <label>整理No・品名<input type="search" id="logSearch"></label>
+          <label>登録順<select id="logOrder"><option value="desc">新しい順</option><option value="asc">古い順</option></select></label>
+        </div>
+        <div class="log-tools">
+          <label><input type="checkbox" id="logAll">全選択</label>
+          <span id="logSelection" role="status"></span>
+          <button id="logDelete" class="button log-danger" disabled><i data-lucide="trash-2"></i>選択分を削除</button>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
     </section>
     <section id="view-master" class="view">
       <button id="configureLines" type="button" class="button secondary" disabled><i data-lucide="settings-2"></i>ラインボタン設定</button>
@@ -120,5 +133,15 @@
       </div>
     </fieldset>
   </dialog>
-  <script type="module" src="line_dropped_items.mjs?v=hourly-1"></script>
+  <dialog id="logConfirm" aria-labelledby="logQuestion" aria-describedby="logTotals">
+    <div class="dialog-head"><h2 id="logQuestion">選択した明細を削除しますか？</h2></div>
+    <p id="logTotals"></p>
+    <div id="logReview"></div>
+    <p id="logError" role="alert"></p>
+    <div class="dialog-actions">
+      <button class="button secondary" id="logCancel" data-close="logConfirm" autofocus>キャンセル</button>
+      <button class="button log-danger" id="logCommit"><i data-lucide="trash-2"></i>削除する</button>
+    </div>
+  </dialog>
+  <script type="module" src="line_dropped_items.mjs?v=log-1"></script>
 </body></html>

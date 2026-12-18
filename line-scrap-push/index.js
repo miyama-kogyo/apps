@@ -5,9 +5,13 @@ const {initializeApp} = require('firebase-admin/app');
 const {getFirestore,FieldValue} = require('firebase-admin/firestore');
 const push = require('web-push');
 const {hash,validLine,subscriptionOf,noticeFor,productImage,withProductImage} = require('./notice');
+const {deleteScrapItems}=require('./delete');
 
 initializeApp();
 const db=getFirestore();
+exports.deleteLineScrapItems=onCall({
+  region:'asia-northeast1',maxInstances:3,cors:['https://miyama-kogyo.github.io']
+},req=>deleteScrapItems(db,req));
 // Existing server-only namespace; never expose subscription keys to other clients.
 const root=db.doc('anomalyNoticePrivate/lineScrapPush');
 const devices=root.collection('devices');

@@ -102,6 +102,43 @@ const repo=path.resolve(__dirname,'..');
  const writes=await p.evaluate(()=>window.writeCalls);await p.click('#submit');await p.waitForFunction(()=>!test.state.busy&&!test.state.pending);assert.equal(await p.evaluate(()=>window.writeCalls),writes);assert.equal(await p.locator('#draftTotal').innerText(),'0個');
  assert.equal(await p.evaluate(()=>[...records.keys()].filter(key=>key.startsWith('lineDropEvents/')).length),2);
  await p.click('[data-view="history"]');assert.equal(await p.locator('#historyQuantity').innerText(),'5個');assert((await p.locator('#historyCost').innerText()).includes('75.69'));
+ // All deletes in this test operate on the in-memory records above, never a live project.
+ const deletions=[];
+ let conflict=true;
+ await p.route('**/deleteLineScrapItems',async route=>{
+   const request=route.request().postDataJSON().data;deletions.push(request);
+   if(conflict)return route.fulfill({status:400,json:{error:{status:'FAILED_PRECONDITION'}}});
+   await p.evaluate(items=>{
+     for(const item of items)records.get('lineDropEvents/'+item.id).recordType='deletedScrap';
+     notifyMasters();
+   },request.items);
+   return route.fulfill({json:{result:{deleted:request.items.length}}});
+ });
+ await p.evaluate(()=>{
+   const base=[...records].find(([k])=>k.startsWith('lineDropEvents/'))[1];
+   for(const [id,serialNo,seconds] of [['first','LOG-A',100],['sibling','LOG-B',100],['second','LOG-A',200]]){
+     records.set('lineDropEvents/'+id,{...base,serialNo,quantity:1,unitCostSen:100,createdAt:{seconds,nanoseconds:0},submissionId:seconds===100?'one':'two'});
+   }
+   notifyMasters();
+ });
+ await p.setViewportSize({width:390,height:844});await p.click('#jumpLog');
+ await p.fill('#logSearch','LOG-');const boxes=p.locator('#historyList input');
+ assert.equal(await boxes.count(),3);assert.equal(await boxes.first().getAttribute('value'),'second');
+ await p.selectOption('#logOrder','asc');assert.equal(await boxes.first().getAttribute('value'),'first');
+ await p.check('#logAll');assert.equal(await p.locator('#historyList :checked').count(),3);
+ await p.fill('#logSearch','LOG-A');assert(await p.isDisabled('#logDelete'));
+ await p.check('#logAll');await p.click('#logDelete');
+ assert.equal(await p.locator('#logReview .log-row').count(),2);
+ assert(await p.locator('#logConfirm').evaluate(d=>d.scrollWidth<=d.clientWidth));
+ await p.click('#logCancel');assert.equal(deletions.length,0);
+ await p.click('#logDelete');await p.click('#logCommit');await p.waitForSelector('#logError:not(:empty)');
+ assert.equal(await p.innerText('#historyQuantity'),'8個');await p.click('#logCancel');
+ conflict=false;await p.click('#logDelete');await p.click('#logCommit');await p.waitForSelector('#logConfirm',{state:'hidden'});
+ assert.deepEqual(deletions[1].items.map(x=>x.id),['first','second']);
+ assert.equal(await p.innerText('#historyQuantity'),'6個');assert.match(await p.innerText('#historyCost'),/76\.69/);
+ await p.fill('#logSearch','LOG-');assert.equal(await boxes.count(),1);assert.equal(await boxes.first().getAttribute('value'),'sibling');
+ await p.evaluate(()=>{for(const key of ['first','second','sibling'])records.delete('lineDropEvents/'+key);notifyMasters();});
+ await p.fill('#logSearch','');await p.setViewportSize({width:1440,height:1000});
  assert.equal(await p.locator('#priorWeekCost').innerText(),'該当なし');
  assert.equal(await p.locator('#monthlyTable tbody td[data-heat]').count(),2);
  assert.equal(await p.locator('#monthlyTable tfoot [data-heat],#monthlyTable .total-column[data-heat]').count(),0);

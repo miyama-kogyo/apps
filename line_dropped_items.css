@@ -93,6 +93,46 @@ dialog{width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding
 #pushLines input{width:20px;height:20px;min-height:0;flex:none;accent-color:#17634e}
 #pushFields .dialog-actions{flex-wrap:wrap}
 @media(max-width:600px){#openPush{width:36px;height:36px}.language-control{gap:4px}.language-control select{width:86px}#pushFields .button{flex:1;font-size:13px;padding:8px}}
+.log-heading,.log-tools,#entryLog .section-heading{flex-wrap:wrap}
+#entryLog{scroll-margin-top:20px;outline:none}
+.log-filters{display:grid;grid-template-columns:minmax(135px,180px) minmax(140px,1fr) minmax(135px,180px);gap:12px;max-width:850px}
+.log-filters label{min-width:0;color:var(--muted);font-size:13px}
+.log-filters select,.log-filters input{min-width:0;min-height:42px;padding:8px;font-size:15px}
+.log-tools{display:flex;align-items:center;gap:10px 18px;margin-top:14px;padding:8px 12px;background:#e4eceb;border-block:1px solid var(--line)}
+.log-tools label{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+#entryLog input[type=checkbox]{width:21px;height:21px;min-height:0;accent-color:#17634e;flex:none}
+#logSelection{font-size:15px;font-weight:650}
+.log-danger{background:#ac3535;border-color:#ac3535;color:white;min-height:42px;padding:8px 14px}
+.log-danger:disabled{background:#d5dede;color:#526365;border-color:#cdd7d7;opacity:1}
+.log-danger:not(:disabled):hover{background:#892525}
+#logDelete{margin-left:auto}
+#historyList,#logReview{max-height:60dvh;overflow:auto;overscroll-behavior:contain}
+.log-row{display:grid;align-items:center;gap:12px;grid-template-columns:21px minmax(140px,200px) minmax(0,1fr) 90px 125px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+label.log-row{cursor:pointer}
+label.log-row:hover{background:#f2f7f6}
+.log-row:has(:checked){background:#e2f3ed}
+.log-part{display:flex;gap:10px;align-items:center}
+.log-part img{width:54px;height:50px;object-fit:contain;background:#f3f6f6;border-radius:4px;flex:none}
+.log-row small{display:block;font-size:13px;color:var(--muted)}
+.log-time{font-size:14px;color:#4e6266}
+.log-price,.log-qty{text-align:right}
+#logReview{margin-top:12px;border-top:1px solid var(--line);max-height:47dvh}
+#logReview .log-row{grid-template-columns:minmax(135px,168px) minmax(0,1fr) 72px 100px}
+#logTotals{font-weight:700;font-size:18px}
+#logError{color:#932e2e;margin-top:10px}
+@media(max-width:760px){
+  .log-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .log-filters label:nth-child(2){grid-column:1/-1;grid-row:2}
+  .log-tools{padding:6px 8px;gap:4px 8px}
+  #logSelection{width:100%;order:3;font-size:13px}
+  #logDelete{font-size:13px;padding:7px 10px}
+  .log-row,#logReview .log-row{grid-template-columns:21px minmax(0,1fr) minmax(72px,auto);grid-template-areas:"check time time" "check part quantity" "check part price";gap:4px 9px;padding:10px 6px;font-size:14px}
+  #logReview .log-row{grid-template-columns:minmax(0,1fr) minmax(68px,auto);grid-template-areas:"time time" "part quantity" "part price"}
+  .log-row input{grid-area:check}.log-time{grid-area:time;font-size:12px}.log-qty{grid-area:quantity}.log-price{grid-area:price}.log-part{grid-area:part;gap:6px}
+  .log-part img{width:40px;height:40px}.log-row small{font-size:12px}
+  #logConfirm .dialog-actions{flex-wrap:wrap}#logConfirm .button{padding:8px 10px;font-size:14px}
+}
+@media print{#entryLog,#jumpLog{display:none!important}}
 #dayBreakdown{width:min(2000px,calc(100% - 16px));max-width:none;padding:0}
 #dayBreakdown .dialog-head{position:sticky;top:0;z-index:2;background:white;padding:12px 18px;margin:0;border-bottom:1px solid var(--line)}
 #dayPicker{width:auto;max-width:50%;margin-right:auto;font-size:18px;font-weight:700}
