@@ -1855,9 +1855,9 @@
   <script src="change-delivery-core.js?v=20261201-balanced-label"></script>
   <script src="change-label-export.js?v=20261201-balanced-label"></script>
   <script src="change-quality-mail.js?v=20261208-1"></script>
-  <script src="change-first-article.js?v=20261218-2"></script>
+  <script src="change-first-article.js?v=20261218-3"></script>
   <script src="change-serial-master.js?v=20261218-3"></script>
-  <script src="change-first-ui.js?v=20261218-7"></script>
+  <script src="change-first-ui.js?v=20261218-9"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -3056,11 +3056,11 @@
         firstArticleUI=window.setupFirstArticle?.({
           db,doc,getDocFromServer,runTransaction,serverTimestamp,qr:createQrDataUrl,
           actor:()=>localStorage.getItem('changepointActorName')||'',
-          refresh(id,firstArticle){
+          refresh(id,patch){
             if(currentDetailItem?._id===id && document.getElementById('detailModal').classList.contains('active')){
               const section=document.querySelector('#detailBody .fa-panel');
               if(section){
-                currentDetailItem={...currentDetailItem,firstArticle};
+                currentDetailItem={...currentDetailItem,...patch};
                 section.outerHTML=firstArticleUI.details(currentDetailItem);
                 firstArticleUI.bind(currentDetailItem);
               }
@@ -3125,7 +3125,7 @@
         const category = document.getElementById('planCategory').value || '';
         const lineName = document.getElementById('planLineName').value.trim() || '';
         const processName = document.getElementById('planProcessName').value.trim() || '';
-        const content  = document.getElementById('planContent').value || '';
+        const content  = firstArticleUI?.cardContent() ?? document.getElementById('planContent').value;
         const occurrenceDate = document.getElementById('planDate').value || '';
         try{firstArticleUI?.validate(selectedFile);}catch(error){return showPlanRegistrationError(error.message,'faChoose');}
         if (!['planned','sudden'].includes(type))return showPlanRegistrationError('計画区分を選択してください','planType');
@@ -3307,7 +3307,7 @@
       const lineName = document.getElementById('planLineName').value.trim() || '';
       const processName = document.getElementById('planProcessName').value.trim() || '';
       const serialNo = document.getElementById('planSerialNo').value.trim() || '';
-      const content  = document.getElementById('planContent').value || '';
+      const content  = firstArticleUI?.cardContent() ?? document.getElementById('planContent').value;
       const occurrenceDate = document.getElementById('planDate').value || '';
       document.getElementById('confirmContent').innerHTML = `
         ${firstArticleUI?.preview()||''}
@@ -3485,7 +3485,7 @@
       const lineName = document.getElementById('planLineName').value.trim() || '';
       const processName = document.getElementById('planProcessName').value.trim() || '';
       const serialNo = document.getElementById('planSerialNo').value.trim() || '';
-      const content  = document.getElementById('planContent').value || '';
+      const content  = firstArticleUI?.cardContent() ?? document.getElementById('planContent').value;
       const occurrenceDate = document.getElementById('planDate').value || '';
       const occurrenceTime = document.getElementById('planTime').disabled ? '' : document.getElementById('planTime').value || '';
       if (!planneddepartment || !department){ alert('発信部署と変化点発生部署を選択してください'); return; }
@@ -3530,6 +3530,7 @@
         lastDetailHtmlUrl = null;
         setExportButtonEnabled(true);
         }
+        firstArticleUI?.finishCard();
         document.getElementById('plannedForm').reset();
         plannedFirstInstructions={presets:[],sampleCount:''};
         document.querySelectorAll('#planLogisticsSelections input').forEach(input=>{input.disabled=false;input.checked=false;delete input.dataset.explicit;});
@@ -4715,7 +4716,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       const [cardColor, cardColorName] = Object.hasOwn(cardColors,item.category)?cardColors[item.category]:['#e2e8f0',item.category?'追加分類':'指定なし'];
       const qr = (kind, src, alt, label) => `<div class="qr" data-card-qr="${escapeAttr(item._id || '')}" data-qr-kind="${kind}"><img ${src ? `src="${src}"` : 'hidden'} alt="${alt}">${src ? '' : '<span class="qr-pending">QR準備中</span>'}<b>${label}</b></div>`;
       const cardQrs = unplanned ? '' : `<div class="card-qrs">${qr('workflow',qrDataUrl,'ワークフローQR','チェック・承認')}${qr('production',productionQrDataUrl,'生産日入力QR','生産日入力・変更')}</div>`;
-      return `<section class="ticket${unplanned ? ' unplanned-ticket' : ''}" style="--card-color:${cardColor}"><header><div><strong>変化点カード</strong><span>${copyLabel}</span><small>${escapeHtml(cardStatus)} / カード色：${cardColorName}</small></div>${cardQrs}</header><div class="meta"><div><b>計画区分</b>${item.type === 'planned' ? '計画' : '計画外'}</div><div><b>分類</b>${escapeHtml(item.category || '-')}</div><div><b>起票日</b>${escapeHtml(item.issuedDate || getProposalDate(item) || '-')}</div><div><b>${changeDisplayDateLabel(item)}</b>${escapeHtml(changeDisplayDate(item) || '未定')} ${escapeHtml(changeDisplayTime(item))}</div><div><b>発信部署</b>${escapeHtml(item.planneddepartment || '-')}</div><div><b>発生部署</b>${escapeHtml(item.department || '-')}</div><div><b>ライン</b>${escapeHtml(item.lineName || '-')}</div><div><b>工程</b>${escapeHtml(item.processName || '-')}</div><div><b>整理No</b>${escapeHtml(item.serialNo || '-')}</div></div><div class="content"><b>変化点内容</b><p>${escapeHtml(item.content || '-')}</p></div>${unplanned ? '' : `<table><thead><tr><th>確認項目</th><th>合格判定基準</th><th>対応者判定</th></tr></thead><tbody>${checks}</tbody></table>`}${unplanned ? '' : `<div class="review"><b>関係部署確認：</b>${item.relatedReviewCompleted ? '完了' : '未完了'}</div>`}${unplanned ? `<div class="sign"><div><b>${escapeHtml(qualityCheckLabel(item))}</b>${item.qualityCheckedAt?'<br>'+escapeHtml(stampDate(item.qualityCheckedAt)):''}</div></div>` : `<div class="sign" style="grid-template-columns:repeat(${workflowStampEntries(item).length},minmax(0,1fr))">${workflowStampEntries(item).map(stamp => `<div><b>${escapeHtml(stamp.department)} ${escapeHtml(stamp.role)}${unplanned ? '：'+escapeHtml(item.responseDepartment || '未選択') : ''}</b><br><strong>${escapeHtml(stamp.name || '未記録')}</strong><br>${escapeHtml(stampDate(stamp.at))}</div>`).join('')}</div>`}<footer>${escapeHtml(keeper)}保管 / ID: ${escapeHtml(item._id || '')}</footer></section>`;
+      return `<section class="ticket${unplanned ? ' unplanned-ticket' : ''}" style="--card-color:${cardColor}"><header><div><strong>変化点カード</strong><span>${copyLabel}</span><small>${escapeHtml(cardStatus)} / カード色：${cardColorName}</small></div>${cardQrs}</header><div class="meta"><div><b>計画区分</b>${item.type === 'planned' ? '計画' : '計画外'}</div><div><b>分類</b>${escapeHtml(item.category || '-')}</div><div><b>起票日</b>${escapeHtml(item.issuedDate || getProposalDate(item) || '-')}</div><div><b>${changeDisplayDateLabel(item)}</b>${escapeHtml(changeDisplayDate(item) || '未定')} ${escapeHtml(changeDisplayTime(item))}</div><div><b>発信部署</b>${escapeHtml(item.planneddepartment || '-')}</div><div><b>発生部署</b>${escapeHtml(item.department || '-')}</div><div><b>ライン</b>${escapeHtml(item.lineName || '-')}</div><div><b>工程</b>${escapeHtml(item.processName || '-')}</div><div><b>整理No</b>${escapeHtml(item.serialNo || '-')}</div></div><div class="content"><b>変化点内容</b><p>${escapeHtml(item.content || '-')}</p>${item.remarks?`<p><b>備考</b>　${escapeHtml(item.remarks)}</p>`:''}</div>${unplanned ? '' : `<table><thead><tr><th>確認項目</th><th>合格判定基準</th><th>対応者判定</th></tr></thead><tbody>${checks}</tbody></table>`}${unplanned ? '' : `<div class="review"><b>関係部署確認：</b>${item.relatedReviewCompleted ? '完了' : '未完了'}</div>`}${unplanned ? `<div class="sign"><div><b>${escapeHtml(qualityCheckLabel(item))}</b>${item.qualityCheckedAt?'<br>'+escapeHtml(stampDate(item.qualityCheckedAt)):''}</div></div>` : `<div class="sign" style="grid-template-columns:repeat(${workflowStampEntries(item).length},minmax(0,1fr))">${workflowStampEntries(item).map(stamp => `<div><b>${escapeHtml(stamp.department)} ${escapeHtml(stamp.role)}${unplanned ? '：'+escapeHtml(item.responseDepartment || '未選択') : ''}</b><br><strong>${escapeHtml(stamp.name || '未記録')}</strong><br>${escapeHtml(stampDate(stamp.at))}</div>`).join('')}</div>`}<footer>${escapeHtml(keeper)}保管 / ID: ${escapeHtml(item._id || '')}</footer></section>`;
 
     }
 
@@ -5130,6 +5131,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
         document.getElementById('detailTitle').textContent='チェック・承認';
         body = `<div class="qr-basic"><div><span>${changeDisplayDateLabel(item)}</span><strong>${escapeHtml(changeDisplayDate(item) || '未定')}</strong></div><div><span>工程</span><strong>${escapeHtml(item.processName || '-')}</strong></div><div><span>整理No</span><strong>${escapeHtml(item.serialNo || '-')}</strong></div><div class="qr-basic-content"><span>変化点内容</span><p>${escapeHtml(item.content || '-')}</p></div></div>`;
       }
+      if(isCP&&qrMode&&item.remarks)body+=`<div class="detail-section"><div class="detail-section-title">備考</div><div class="detail-section-content">${escapeHtml(item.remarks)}</div></div>`;
       const directChecks=qrMode && isQuickApprovalLink(item._id) && needsResponderChecks(item);
       if(directChecks){
         document.getElementById('detailTitle').textContent='対応者チェック';

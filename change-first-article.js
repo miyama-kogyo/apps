@@ -11,13 +11,74 @@
     return partPattern.test(text)?text:'';
   }
   const numberPattern=/^Q\d{2}[A-Z0-9]\d{2}$/;
+  // Read the two labelled cells on the notification, excluding the adjacent urgent-reason column.
+  function joined(cells){
+    const lines=[];
+    for(const c of cells.slice().sort((a,b)=>b.y-a.y)){
+      let line=lines.at(-1);
+      if(!line||line[0].y-c.y>2.5){line=[];lines.push(line);}
+      line.push(c);
+    }
+    return lines.map(line=>line.sort((a,b)=>a.x-b.x).map((c,i)=>{
+      const prev=line[i-1];
+      const space=prev&&c.x-prev.x-prev.w>1&&/[a-z0-9]$/i.test(prev.raw)&&/^[a-z0-9]/i.test(c.raw);
+      return (space?' ':'')+c.raw;
+    }).join('')).join('\n').trim();
+  }
+  const meaningful=s=>!!s&&!/^(?:[-ー―]+|変更(?:なし|無し)|同上|NOCHANGE)$/i.test(compact(s));
+  function notification(cells){
+    const title=cells.find(c=>/^内容[・/]?理由/.test(c.text));
+    if(!title)return null;
+    const right=cells.find(c=>c.x>title.x&&Math.abs(c.y-title.y)<5&&c.text.startsWith('緊急理由'));
+    const below=(pattern,anchor)=>cells.find(c=>Math.abs(c.x-title.x)<8&&c.y<anchor.y&&anchor.y-c.y<50&&pattern.test(c.text));
+    const body=below(/^内容(?:CONTENTS)?$/,title);
+    const why=body&&below(/^理由(?:\(目的\))?(?:PURPOSE)?$/,body);
+    const end=why&&below(/^影響を受ける品質特性/,why);
+    if(!right||!end)return null;
+    const pad=(title.y-body.y)*0.42;
+    const field=(top,bottom)=>joined(cells.filter(c=>c.x>=Math.max(why.x+why.w,body.x+body.w)+1&&
+      c.x<right.x-3&&c.y<=top.y+pad&&c.y>bottom.y+pad));
+    const contents=field(body,why),reason=field(why,end);
+    const header=cells.find(c=>/^連絡書NO/.test(c.text)&&c.y>title.y);
+    const ids=header?cells.filter(c=>c.y<header.y&&header.y-c.y<20&&c.x>=header.x-2&&c.x<header.x+header.w+20&&/^[\dA-Z-]{2,20}$/.test(c.text)):[];
+    return {contents:meaningful(contents)?contents:'',reason:meaningful(reason)?reason:'',id:ids.length===1?ids[0].text:''};
+  }
+  function changedPairs(cells,id){
+    // Only supplement the notification from its own matching change table.
+    if(!id||!cells.some(c=>c.text.startsWith('変更点一覧表')))return [];
+    const no=cells.find(c=>/^工程変更連絡書NO/.test(c.text));
+    if(!no||!cells.some(c=>c.text===id&&c.x>no.x+no.w&&Math.abs(c.y-no.y)<10))return [];
+    const before=cells.find(c=>c.text==='変更前'&&c.y<no.y&&no.y-c.y<60);
+    if(!before)return [];
+    const after=cells.find(c=>c.text==='変更後'&&Math.abs(c.y-before.y)<4&&c.x>before.x);
+    const stop=cells.find(c=>c.text.startsWith('注意点')&&c.y<before.y);
+    if(!after||!stop)return [];
+    const width=after.x+after.w/2-before.x-before.w/2;
+    const left=before.x+before.w/2-width/2;
+    const data=cells.filter(c=>c.y<before.y-4&&c.y>stop.y+5&&c.x>=left-1&&c.x<left+2*width-1&&
+      !/^(?:BEFORE|AFTER)CHANGE$/.test(c.text));
+    const changes=[];
+    for(const y of [...new Set(data.map(c=>c.y))].sort((a,b)=>b-a)){
+      const line=data.filter(c=>Math.abs(c.y-y)<2.5);
+      const from=joined(line.filter(c=>c.x<left+width-1)),to=joined(line.filter(c=>c.x>=left+width-1));
+      if(meaningful(from)&&meaningful(to)&&from!==to)changes.push('変更前：'+from+'\n変更後：'+to);
+    }
+    return [...new Set(changes)];
+  }
+  function describeChange(pages,answerPages){
+    const forms=pages.filter(p=>answerPages.has(p)).map(notification).filter(Boolean);
+    if(forms.length!==1)return '';
+    const {contents,reason,id}=forms[0];
+    const pairs=[...new Set(pages.flatMap(p=>changedPairs(p,id)))];
+    return [contents&&'変更内容：'+contents,...pairs,reason&&'変更理由：'+reason].filter(Boolean).join('\n');
+  }
   function parsePages(pages){
-    const numbers=new Set(),parts=new Map();
-    let missing=0;
-    pages.forEach((page,i)=>{
-      const cells=page.map(([text,x,y,w])=>({text:compact(text),raw:text.trim(),x,y,w}));
+    const numbers=new Set(),parts=new Map(),answerPages=new Set();
+    let missing=0,conflict=false;
+    const tables=pages.map(page=>page.map(([text,x,y,w])=>({text:compact(text),raw:text.trim(),x,y,w})));
+    tables.forEach((cells,i)=>{
       for(const header of cells.filter(c=>/^回答書NO/.test(c.text))){
-        for(const c of cells)if(numberPattern.test(c.text)&&c.y<header.y&&header.y-c.y<55&&Math.abs(header.x+header.w/2-c.x-c.w/2)<70)numbers.add(c.text);
+        for(const c of cells)if(numberPattern.test(c.text)&&c.y<header.y&&header.y-c.y<55&&Math.abs(header.x+header.w/2-c.x-c.w/2)<70){numbers.add(c.text);answerPages.add(cells);}
       }
       const head=cells.find(c=>c.text==='工程変更品番'||c.text==='対象品番');
       if(!head)return;
@@ -43,7 +104,7 @@
         if(serial)used.add(candidates[0]);
         const name=row.filter(t=>t.x>=c.x+c.w-2&&(!right&&impact?t.x<mid:true)).map(t=>t.raw).join(' ').slice(0,80);
         const old=parts.get(sku);
-        if(old?.serial&&serial&&old.serial!==serial)throw Error(sku+' に複数の整理No.があります。原本を確認してください。');
+        if(old?.serial&&serial&&old.serial!==serial)conflict=true;
         if(!old||(!right&&old.impact))parts.set(sku,{sku,serial:serial||old?.serial||'',name,impact:right,page:i+1});
         else if(!old.serial&&serial)old.serial=serial;
       }
@@ -52,10 +113,12 @@
       }
     });
     if(numbers.size!==1)throw Error('回答書No.を1件に特定できません。TRの回答書を含む文字情報付きPDFを選択してください。');
-    if(missing)throw Error('品番と整理No.を一対一で読み取れない行があります。原本の一覧を確認してください。');
     const rows=[...parts.values()].sort((a,b)=>Number(a.impact)-Number(b.impact));
-    if(!rows.some(x=>!x.impact))throw Error('工程変更品番が載った対象品番リストを確認できません。');
-    return {number:[...numbers][0],rows};
+    // Never issue from a partial list if the pairing is inconsistent.
+    const listWarning=conflict?'同じ品番に複数の整理No.があります。':
+      missing?'品番と整理No.の対応を確認できない行があります。':
+      !rows.some(x=>!x.impact)?'対象品番リストを確認できませんでした。':'';
+    return {number:[...numbers][0],content:describeChange(tables,answerPages),rows:listWarning?[]:rows,listWarning};
   }
   async function readPdf(file){
     if(file.size>32*1024*1024)throw Error('32MB以下のPDFを選択してください。');
@@ -91,6 +154,7 @@
         a.serialSource=r.serialSource;
         a.masterModified=r.masterModified;
       }
+      if(r.serialSource==='manual')a.serialSource='manual';
       a.numberHash=await checkHash(a,'number',number);
       a.partHash=await checkHash(a,'part',r.sku.replace('-',''));
       return {id,data:{...data,serialNo:r.serial,lineName:r.line||data.lineName,firstArticle:a,deliveryTrackingEnabled:true,
@@ -150,7 +214,22 @@
     b.history=[...a.history,event];
     return b;
   }
-  const api={partKey,serialPattern,parsePages,readPdf,prepare,issue,roles,status,transition};
+  function handoverNote(who,readAt){
+    const jst=new Date(Date.parse(readAt)+9*3600000).toISOString().slice(0,19).replace(/-/g,'/').replace('T',' ');
+    return 'エフ引き渡し日時　'+jst+'（日本時間）　品管　'+who;
+  }
+  function verificationPatch(item,next,readAt){
+    const event=next.history.at(-1);
+    if(event.role!=='qc'||event.result!=='OK')return {firstArticle:next};
+    // A scan is provisional until the number on the actual slip matches.
+    const note=handoverNote(event.who,readAt);
+    const history=[...next.history.slice(0,-1),{...event,readAt}];
+    return {
+      firstArticle:{...next,qc:{...next.qc,readAt},history},
+      remarks:[item.remarks,note].filter(Boolean).join('\n')
+    };
+  }
+  const api={partKey,serialPattern,parsePages,readPdf,prepare,issue,roles,status,transition,handoverNote,verificationPatch};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.FirstArticle=api;
 })(globalThis);
