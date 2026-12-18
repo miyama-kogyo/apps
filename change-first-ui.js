@@ -327,7 +327,7 @@
       </div>
       <div id="faCameraPanel" hidden>
         <select id="faDevice" aria-label="使用するカメラ" hidden></select>
-        <div class="fa-lens"><video muted playsinline id="faVideo" aria-label="QR読取用カメラ"></video></div>
+        <div class="fa-lens"><video muted autoplay playsinline id="faVideo" aria-label="QR読取用カメラ"></video></div>
         <p id="faHint" role="status"></p>
       </div>
       <div class="fa-row" id="faManual"><input id="faCode" placeholder="USBリーダーで〇初QRをスキャン" autocomplete="off" style="flex:1;min-width:110px">${btn('faRead','読取')}</div>
@@ -397,21 +397,43 @@
     const cameraButton=$('faCamera'),video=$('faVideo'),devices=$('faDevice'),hint=$('faHint');
     let camera=null;
     const stopTracks=stream=>stream?.getTracks().forEach(t=>t.stop());
-    const loadDecoder=async()=>{
-      if(!root.jsQR)await import(new URL('jsQR-1.4.0.js',base));
-    };
+    async function loadDecoder(){
+      if(typeof root.jsQR==='function')return;
+      // The decoder is a UMD script. A failed module import can remain cached until reload.
+      const url=new URL('jsQR-1.4.0.js',base);
+      await new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        const finish=ok=>{
+          clearTimeout(timeout);script.remove();
+          if(ok&&typeof root.jsQR==='function')resolve();
+          else reject(new DOMException('QR decoder unavailable','NetworkError'));
+        };
+        const timeout=setTimeout(()=>finish(false),12000);
+        script.onload=()=>finish(true);script.onerror=()=>finish(false);
+        script.src=url.href;document.head.appendChild(script);
+      }).catch(async()=>{
+        if(typeof root.jsQR!=='function')await import(url.href+'?retry=1');
+        if(typeof root.jsQR!=='function')throw new DOMException('QR decoder unavailable','NetworkError');
+      });
+    }
     function stopCamera(){
       const old=camera;
       if(!old)return;
       camera=null;
       clearTimeout(old.timer);
-      video.pause();video.srcObject=null;stopTracks(old.stream);
+      detachStream(old);
       devices.replaceChildren();devices.hidden=true;
       $('faCameraPanel').hidden=true;$('faManual').hidden=false;
       cameraButton.setAttribute('aria-expanded','false');
       cameraButton.textContent='カメラで読み取る';
     }
-    function cameraError(session,error){
+    function detachStream(session){
+      const stream=session.stream;
+      session.stream=null;
+      if(stream&&video.srcObject===stream){video.pause();video.srcObject=null;}
+      stopTracks(stream);
+    }
+    function cameraError(session,error,stage){
       if(camera!==session)return;
       stopCamera();
       $('faCode').focus();
@@ -422,20 +444,37 @@
         NotReadableError:'カメラを使用できません。ほかのアプリがカメラを使っていないか確認してください。',
         OverconstrainedError:'選んだカメラを使用できません。もう一度起動してください。'
       };
-      $('faScanError').textContent=messages[error.name]||'カメラの起動またはQRの読み取りに失敗しました。画像またはUSBリーダーでも照合できます。';
+      const guidance={
+        'カメラ起動':'カメラを使うアプリを閉じて、もう一度お試しください。',
+        '映像再生':'映像を再生できません。カメラを選び直すか、画面を更新してください。',
+        '読取機能の準備':'QR読取機能を読み込めません。通信を確認して画面を更新してください。',
+        '映像取得':'カメラの映像を取得できません。再起動するか、画像を選択してください。',
+        'QR解析':'QRを解析できません。明るい場所で再度読み取るか、画像を選択してください。'
+      };
+      const cause=(stage==='カメラ起動'&&messages[error.name])||guidance[stage];
+      $('faScanError').textContent=cause+'（'+stage+' / '+(error.name||'Error')+'）';
+    }
+    const frameHint='白い枠の中に〇初QRを大きく映してください。読取後に自動で停止します。';
+    function scanLater(session){
+      if(camera===session)session.timer=setTimeout(()=>scanFrame(session),150);
     }
     function scanFrame(session){
       if(camera!==session)return;
       if(!scan.open||document.hidden){stopCamera();return;}
+      let stage='映像取得';
       try{
         const size=Math.min(video.videoWidth,video.videoHeight);
-        if(video.readyState>=2&&size){
+        if(video.readyState>=2&&size>=40){
+          session.waitSince=0;
           // Match the centered square crop shown by object-fit:cover.
           const {canvas,ctx}=session,side=Math.min(size,900);
           if(canvas.width!==side||canvas.height!==side)canvas.width=canvas.height=side;
           ctx.drawImage(video,(video.videoWidth-size)/2,(video.videoHeight-size)/2,size,size,0,0,side,side);
           const frame=ctx.getImageData(0,0,side,side);
+          stage='QR解析';
           const result=root.jsQR(frame.data,side,side,{inversionAttempts:'dontInvert'});
+          if(session.failures)hint.textContent=frameHint;
+          session.failures=0;
           if(result){
             const id=ChangeDelivery.qrId(result.data);
             if(id&&(!expected||id===expected)){
@@ -445,9 +484,65 @@
             }
             hint.textContent='対象の〇初QRではありません。社内カードのQRをかざしてください。';
           }
+        }else{
+          if(!session.waitSince)session.waitSince=performance.now();
+          if(performance.now()-session.waitSince>8000){
+            cameraError(session,new DOMException('No video frame','TimeoutError'),stage);
+            return;
+          }
         }
-        session.timer=setTimeout(()=>scanFrame(session),125);
-      }catch(error){cameraError(session,error);}
+      }catch(error){
+        // A bad frame during auto-exposure or a resolution change should not close the camera.
+        if(++session.failures>=12||error.name==='SecurityError'){
+          cameraError(session,error,stage);return;
+        }
+        hint.textContent='読み取りを続けています。QRを枠の中央に合わせてください。';
+      }
+      scanLater(session);
+    }
+    const stillOpen=session=>camera===session&&scan.open&&!document.hidden;
+    async function startVideo(session,deviceId){
+      const source=deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'}};
+      const modes=[{...source,width:{ideal:1280},height:{ideal:720}},deviceId?{deviceId:{exact:deviceId}}:true];
+      for(const [index,mode] of modes.entries()){
+        if(!stillOpen(session))return false;
+        let stage='カメラ起動',timer;
+        try{
+          const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:mode});
+          if(!stillOpen(session)){stopTracks(stream);return false;}
+          session.stream=stream;
+          const track=stream.getVideoTracks()[0];
+          if(!track||track.readyState==='ended')throw new DOMException('No active video track','NotReadableError');
+          stage='映像再生';
+          video.muted=true;video.playsInline=true;video.srcObject=stream;
+          await Promise.race([video.play(),new Promise((_,reject)=>{
+            timer=setTimeout(()=>reject(new DOMException('Preview timed out','TimeoutError')),8000);
+          })]);
+          if(!stillOpen(session))return false;
+          if(track.readyState==='ended')throw new DOMException('Video ended','NotReadableError');
+          track.addEventListener('ended',()=>{
+            if(session.stream===stream)cameraError(session,{name:'NotReadableError'},'映像取得');
+          },{once:true});
+          return true;
+        }catch(error){
+          if(camera!==session)return false;
+          detachStream(session);
+          if(index||['NotAllowedError','SecurityError','NotFoundError'].includes(error.name)){
+            cameraError(session,error,stage);return false;
+          }
+          hint.textContent='カメラの標準設定で再試行しています…';
+          await new Promise(resolve=>setTimeout(resolve,400));
+        }finally{clearTimeout(timer);}
+      }
+      return false;
+    }
+    async function listCameras(session){
+      if(!navigator.mediaDevices.enumerateDevices)return;
+      const inputs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&d.deviceId);
+      if(!stillOpen(session)||inputs.length<2)return;
+      const selected=session.stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+      inputs.forEach((d,i)=>devices.add(new Option(d.label||'カメラ '+(i+1),d.deviceId,false,d.deviceId===selected)));
+      devices.hidden=false;
     }
     async function startCamera(deviceId=''){
       if(working||!scan.open)return;
@@ -458,32 +553,25 @@
         return;
       }
       const canvas=document.createElement('canvas');
-      const session={canvas,ctx:canvas.getContext('2d',{willReadFrequently:true})};
+      const session={canvas,ctx:canvas.getContext('2d',{willReadFrequently:true}),failures:0};
       camera=session;
       $('faManual').hidden=true;$('faCameraPanel').hidden=false;
       cameraButton.textContent='カメラを停止';cameraButton.setAttribute('aria-expanded','true');
       hint.textContent='カメラを起動中です。ブラウザーの確認が出たら使用を許可してください。';
-      try{
-        const source=deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:'environment'}};
-        const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...source,width:{ideal:1280},height:{ideal:720}}});
-        if(camera!==session||!scan.open||document.hidden){
-          stopTracks(stream);if(camera===session)stopCamera();return;
-        }
-        session.stream=stream;
-        const track=stream.getVideoTracks()[0];
-        track.addEventListener('ended',()=>cameraError(session,{name:'NotReadableError'}),{once:true});
-        video.srcObject=stream;
-        await Promise.all([video.play(),loadDecoder()]);
-        if(camera!==session)return;
-        hint.textContent='白い枠の中に〇初QRを大きく映してください。読取後に自動で停止します。';
-        scanFrame(session);
-        if(camera!==session||!navigator.mediaDevices.enumerateDevices)return;
-        const inputs=(await navigator.mediaDevices.enumerateDevices().catch(()=>[])).filter(d=>d.kind==='videoinput'&&d.deviceId);
-        if(camera!==session||inputs.length<2)return;
-        const selected=track.getSettings?.().deviceId;
-        inputs.forEach((d,i)=>devices.add(new Option(d.label||'カメラ '+(i+1),d.deviceId,false,d.deviceId===selected)));
-        devices.hidden=false;
-      }catch(error){cameraError(session,error);}
+      if(!session.ctx){cameraError(session,{name:'CanvasUnavailable'},'映像取得');return;}
+      if(!await startVideo(session,deviceId)){
+        if(camera===session)stopCamera();
+        return;
+      }
+      if(!stillOpen(session)){if(camera===session)stopCamera();return;}
+      hint.textContent='QR読取機能を準備しています…';
+      try{await loadDecoder();}
+      catch(error){cameraError(session,error,'読取機能の準備');return;}
+      if(!stillOpen(session)){if(camera===session)stopCamera();return;}
+      hint.textContent=frameHint;
+      scanFrame(session);
+      // Device enumeration is optional. It must never interrupt an active preview.
+      if(camera===session)listCameras(session).catch(()=>{});
     }
     cameraButton.onclick=()=>{
       if(camera){stopCamera();$('faCode').focus();}
