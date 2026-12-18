@@ -1856,8 +1856,8 @@
   <script src="change-label-export.js?v=20261201-balanced-label"></script>
   <script src="change-quality-mail.js?v=20261208-1"></script>
   <script src="change-first-article.js?v=20261218-3"></script>
-  <script src="change-serial-master.js?v=20261218-3"></script>
-  <script src="change-first-ui.js?v=20261218-9"></script>
+  <script src="change-serial-master.js?v=20261218-4"></script>
+  <script src="change-first-ui.js?v=20261218-10"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -3055,6 +3055,13 @@
       try{
         firstArticleUI=window.setupFirstArticle?.({
           db,doc,getDocFromServer,runTransaction,serverTimestamp,qr:createQrDataUrl,
+          async readSerialIndex(id){
+            const snap=await getDocFromServer(doc(db,'changeSerialPrivate',id));
+            if(!snap.exists())throw Error('整理No.DBが見つかりません。社内の接続ファイルを確認してください。');
+            const data=snap.data();
+            if(data.version!==1||!data.payload?.toUint8Array)throw Error('整理No.DBのデータ形式を確認してください。');
+            return data.payload.toUint8Array();
+          },
           actor:()=>localStorage.getItem('changepointActorName')||'',
           refresh(id,patch){
             if(currentDetailItem?._id===id && document.getElementById('detailModal').classList.contains('active')){

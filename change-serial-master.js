@@ -98,7 +98,31 @@
     return {index:indexRows(rows.slice(1)),hash,modified:new Date(file.lastModified).toISOString()};
   }
 
-  // Remember only the handle granted by the user. Always read the current file on import.
+  // The decryption key stays on the workstation. Never send it or the Excel file to Firestore.
+  async function connectKey(file){
+    if(file.size!==32)throw Error('社内の「整理NoDB接続.key」を選択してください。');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    try{
+      const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+      const key=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+      return {mode:'cloud',id,key};
+    }finally{bytes.fill(0);}
+  }
+  async function readCloud(access,request){
+    if(!request||typeof DecompressionStream!=='function')throw Error('この画面ではDBを利用できません。Excelを選択してください。');
+    const bytes=await request(access.id);
+    if(!(bytes instanceof Uint8Array)||bytes.length<29||bytes.length>950000)throw Error('整理No.DBのデータを確認してください。');
+    try{
+      const packed=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),
+        additionalData:new TextEncoder().encode('changeSerialPrivate/v1')},access.key,bytes.subarray(12));
+      const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const data=await new Response(stream).json();
+      if(data.v!==1||!Array.isArray(data.rows)||!data.rows.length||data.rows.length>50000||
+          !/^[a-f0-9]{64}$/.test(data.hash)||!Number.isFinite(Date.parse(data.modified)))throw Error();
+      const rows=data.rows.map(([line,A,B,C,G,J])=>({line,A,B,C,G,J}));
+      return {index:indexRows(rows),hash:data.hash,modified:data.modified,count:rows.length};
+    }catch{throw Error('整理No.DBを復号できません。接続ファイルとDBの版を確認してください。');}
+  }
   async function handleStore(action,value){
     const db=await new Promise((resolve,reject)=>{
       const req=indexedDB.open('miyama-first-article-files',1);
@@ -116,9 +140,13 @@
       });
     }finally{db.close();}
   }
-  function connection(){
-    let handle=null,once=null,persisted=false,latest=null;
-    const ready=handleStore('get').then(stored=>{handle=stored||null;persisted=!!handle;}).catch(()=>{});
+  function connection(request){
+    let handle=null,once=null,cloud=null,persisted=false,latest=null;
+    const ready=handleStore('get').then(stored=>{
+      if(stored?.mode==='cloud')cloud=stored;
+      else handle=stored||null;
+      persisted=!!(cloud||handle);
+    }).catch(()=>{});
     async function current(){
       if(handle){
         if(await handle.queryPermission({mode:'read'})!=='granted')throw Error('「再接続」でマスターの読取を許可してください。');
@@ -128,7 +156,16 @@
     }
     return {
       ready,
-      get linked(){return !!(handle||once);},
+      get linked(){return !!(handle||once||cloud);},
+      get cloud(){return !!cloud;},
+      async linkCloud(file){
+        await ready;
+        const access=await connectKey(file),parsed=await readCloud(access,request);
+        await handleStore('delete').catch(()=>{});
+        cloud=access;handle=once=null;latest=parsed;persisted=false;
+        try{await handleStore('put',cloud);persisted=true;}catch{}
+        return latest;
+      },
       get saved(){return persisted;},
       get canReconnect(){return !!handle;},
       get latest(){return latest;},
@@ -136,7 +173,7 @@
         await ready;
         const parsed=await parseExcel(next?await next.getFile():file);
         await handleStore('delete').catch(()=>{});
-        handle=next;once=file;latest=parsed;persisted=false;
+        cloud=null;handle=next;once=file;latest=parsed;persisted=false;
         if(handle)try{await handleStore('put',handle);persisted=true;}catch{}
         return latest;
       },
@@ -146,18 +183,20 @@
       },
       async forget(){
         await ready;
-        handle=null;once=null;latest=null;
+        cloud=null;handle=null;once=null;latest=null;
         if(persisted)await handleStore('delete');
         persisted=false;
       },
       async refresh(){
         await ready;latest=null;
+        if(cloud){latest=await readCloud(cloud,request);return latest;}
         const file=await current();
         if(file)latest=await parseExcel(file);
         return latest;
       },
       async unchanged(){
         try{
+          if(cloud)return !!latest&&latest.hash===(await readCloud(cloud,request)).hash;
           const file=await current();
           return !!(file&&latest&&latest.hash===(await fileBytes(file)).hash);
         }catch{return false;}

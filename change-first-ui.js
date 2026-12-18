@@ -76,10 +76,11 @@
       <div class="fa-row">${btn('faChoose','PDFを取り込む')}<input id="faPdf" type="file" accept=".pdf,application/pdf" hidden>
       <a id="faOriginal" target="_blank" rel="noopener" hidden>原本を見る</a>${btn('faClear','取込解除')}</div></div>
       <div class="fa-master" id="faMasterArea">
-        <div class="fa-row"><b>整理No.の自動補完</b>${btn('faLink','整理No一覧.xlsx を選択')}${btn('faReconnect','再接続')}${btn('faUnlink','連携解除')}
+        <div class="fa-row"><b>整理No.の自動補完</b>${btn('faCloud','社内DBに接続')}<input type="file" id="faKey" accept=".key" hidden>${btn('faLink','整理No一覧.xlsx を選択')}${btn('faReconnect','再接続')}${btn('faUnlink','連携解除')}
           <input type="file" id="faMasterFile" accept=".xlsx" hidden>
         </div>
-        <small id="faMasterHelp">PDFに整理No.がない場合は、社内の「整理No一覧.xlsx」を指定してください。</small>
+        <small id="faCloudHelp">社内DBは初回に「整理NoDB接続.key」を選択してください。接続情報をこのブラウザーに保存します。共用PCで利用を終えたら「連携解除」を押してください。</small>
+        <small id="faMasterHelp">Excelを直接使う場合は「整理No一覧.xlsx」を指定してください。</small>
         <small>品番の完全一致を優先し、該当がなければ末尾の改訂符号（英字1～2文字）を除いて整理No.を検索します。</small>
         <span id="faMasterState" role="status"></span><div id="faMasterError" role="alert"></div>
       </div>
@@ -148,12 +149,15 @@
     let nextImport=null;
     const picked=()=>!source?[]:source.rows.filter(x=>x.selected&&!x.issued);
     const M=root.ChangeSerialMaster;
-    const connection=M?.connection();
+    const connection=M?.connection(api.readSerialIndex);
+    $('faCloud').hidden=!connection||!api.readSerialIndex;
+    $('faCloudHelp').hidden=$('faCloud').hidden;
     if(panel.dataset.masterPath){
-      $('faMasterHelp').textContent='初回はこのファイルを指定してください　'+panel.dataset.masterPath+'　';
+      const keyPath=panel.dataset.dbPath||panel.dataset.masterPath;
+      $('faMasterHelp').textContent=(panel.dataset.dbPath?'DB接続ファイル　':'Excel原本　')+keyPath+'　';
       const copy=document.createElement('button');copy.type='button';copy.textContent='パスをコピー';
       copy.onclick=async()=>{
-        try{await navigator.clipboard.writeText(panel.dataset.masterPath);copy.textContent='コピーしました';}
+        try{await navigator.clipboard.writeText(keyPath);copy.textContent='コピーしました';}
         catch{copy.textContent='表示中のパスを選択してコピーしてください';}
       };
       $('faMasterHelp').appendChild(copy);
@@ -161,15 +165,18 @@
     const masterStatus=()=>{
       $('faReconnect').hidden=!connection?.canReconnect;
       $('faUnlink').hidden=!connection?.linked;
-      $('faLink').textContent=connection?.linked?'ファイルを変更':'整理No一覧.xlsx を選択';
+      $('faCloud').textContent=connection?.cloud?'DBを更新確認':'社内DBに接続';
+      $('faLink').textContent=connection?.cloud?'Excelに切替':connection?.linked?'ファイルを変更':'整理No一覧.xlsx を選択';
       const stamp=connection?.latest?.modified;
       $('faMasterState').textContent=!connection?'読取機能を読み込めません。画面を更新してください。':
+        connection.cloud?'社内DB ／ '+(connection.saved?'接続先を保存済み':'この画面のみ')+
+          (stamp?' ／ 原本 '+new Date(stamp).toLocaleString('ja-JP')+' ／ '+connection.latest.count.toLocaleString('ja-JP')+'行':' ／ PDFの整理No.が空欄のときに最新版を取得します。'):
         connection.linked?(connection.saved?'参照先を保存済み':'この画面でのみ連携中')+
         (stamp?'　ファイル更新 '+new Date(stamp).toLocaleString('ja-JP'):'　PDFの空欄を補完するときに読み取ります。'):'未連携';
     };
     const setBusy=flag=>{
       busy=flag;
-      for(const id of ['faChoose','faClear','faLink','faUnlink','faReconnect'])$(id).disabled=flag;
+      for(const id of ['faChoose','faClear','faCloud','faLink','faUnlink','faReconnect'])$(id).disabled=flag;
       $('faList').inert=flag;
     };
     if(!connection)$('faLink').hidden=true;
@@ -186,12 +193,21 @@
         if(source?.rows.length)applyMaster(connection.latest);
       }catch(error){
         if(error.name!=='AbortError'){
-          await connection.forget().catch(()=>{});
+          if(!connection.cloud)await connection.forget().catch(()=>{});
           if(source?.rows.length)applyMaster(null);
           masterError(error);
         }
       }finally{masterStatus();setBusy(false);}
     }
+    $('faCloud').onclick=()=>{
+      if(busy||saving)return;
+      if(connection.cloud)changeLink(()=>connection.refresh());
+      else $('faKey').click();
+    };
+    $('faKey').onchange=e=>{
+      const file=e.target.files[0];e.target.value='';
+      if(file)changeLink(()=>connection.linkCloud(file));
+    };
     $('faLink').onclick=()=>{
       if(!root.showOpenFilePicker){$('faMasterFile').click();return;}
       changeLink(async()=>{
@@ -391,7 +407,7 @@
       try{
         if(picked().some(r=>!r.pdfSerial)&&!await connection?.unchanged()){
           applyMaster(null);fold.open=true;
-          throw Error('マスターが更新されたか、再読取できません。再接続またはファイルの再選択後、整理No.を確認してください。');
+          throw Error('マスターが更新されたか、再読取できません。再接続・DBの更新確認またはファイルの再選択後、整理No.を確認してください。');
         }
         const selected=issueRows();
         const records=await F.prepare(source.number,selected,data);

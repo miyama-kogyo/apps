@@ -326,8 +326,12 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedBy == request.auth.uid;
     }
+    // Read one encrypted serial index by its key digest. Only the IAM sync tool writes it.
+    match /changeSerialPrivate/{digest} {
+      allow get: if isSignedIn() && digest.matches('^[0-9a-f]{64}$');
+    }
     match /{collection}/{document=**} {
-      allow read, write: if collection != "anomalyNoticePrivate" && collection != "anomalyMorningPrivate" && collection != "unplannedQualityPrivate" && canUseApp();
+      allow read, write: if collection != "anomalyNoticePrivate" && collection != "anomalyMorningPrivate" && collection != "unplannedQualityPrivate" && collection != "changeSerialPrivate" && canUseApp();
     }
   }
 }
