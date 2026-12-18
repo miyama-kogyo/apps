@@ -3,31 +3,40 @@
   const F=root.FirstArticle;
   const zipURL=typeof document==='object'?new URL('vendor/fflate-0.8.2.js',document.currentScript.src).href:null;
   const normalize=x=>String(x??'').normalize('NFKC').trim();
+  // Only serial-number lookup may ignore a TR revision. The original SKU and QR stay intact.
+  const basePart=key=>key.replace(/^([A-Z0-9]{6}-[A-Z0-9]{4})[A-Z]{1,2}$/,'$1');
   function indexRows(rows){
-    const index=new Map();
+    const exact=new Map(),byBase=new Map();
+    function add(index,key,record){
+      if(!index.has(key))index.set(key,new Map());
+      const group=index.get(key);
+      if(!F.serialPattern.test(record.serial)){group.set('',null);return;}
+      if(!group.has(record.serial))group.set(record.serial,record);
+    }
     for(const row of rows){
       const key=F.partKey(row.B);
       if(!key)continue;
-      const serial=normalize(row.A).toUpperCase();
-      if(!index.has(key))index.set(key,new Map());
-      const group=index.get(key);
-      if(!F.serialPattern.test(serial)){group.set('',null);continue;}
-      if(!group.has(serial))group.set(serial,{
-        serial,kind:normalize(row.J).slice(0,12),customer:normalize(row.G).slice(0,30),
+      const record={
+        sku:normalize(row.B),serial:normalize(row.A).toUpperCase(),
+        kind:normalize(row.J).slice(0,12),customer:normalize(row.G).slice(0,30),
         name:normalize(row.C).slice(0,40),line:row.line
-      });
+      };
+      add(exact,key,record);
+      add(byBase,basePart(key),record);
     }
-    if(!index.size)throw Error('一覧表に照合できる品番がありません。');
-    return index;
+    if(!exact.size)throw Error('一覧表に照合できる品番がありません。');
+    return {exact,byBase};
   }
   function resolve(row,master){
-    if(row.pdfSerial)return {serial:row.pdfSerial,serialSource:'pdf',choices:[]};
-    if(!master)return {serial:'',serialSource:'unlinked',choices:[]};
-    const group=master.index.get(F.partKey(row.sku));
+    if(row.pdfSerial)return {serial:row.pdfSerial,serialSource:'pdf',choices:[],revisionIgnored:false};
+    if(!master)return {serial:'',serialSource:'unlinked',choices:[],revisionIgnored:false};
+    const key=F.partKey(row.sku);
+    const direct=master.index.exact.get(key);
+    const group=direct||master.index.byBase.get(basePart(key));
     const choices=group&&!group.has('')?[...group.values()]:[];
     const serial=choices.length===1?choices[0].serial:'';
     return {serial,serialSource:serial?'auto':choices.length?'choose':group?'invalid':'absent',
-      masterModified:master.modified,choices};
+      masterModified:master.modified,choices,revisionIgnored:!direct&&choices.length>0};
   }
   // OpenXML data only. No macros, external relationships, formula evaluation or network lookups.
   function xml(raw){

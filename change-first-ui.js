@@ -77,6 +77,7 @@
           <input type="file" id="faMasterFile" accept=".xlsx" hidden>
         </div>
         <small id="faMasterHelp">PDFに整理No.がない場合は、社内の「整理No一覧.xlsx」を指定してください。</small>
+        <small>品番の完全一致を優先し、該当がなければ末尾の改訂符号（英字1～2文字）を除いて整理No.を検索します。</small>
         <span id="faMasterState" role="status"></span><div id="faMasterError" role="alert"></div>
       </div>
       <div id="faInfo" role="status"></div><div id="faError" role="alert"></div>
@@ -189,10 +190,11 @@
     }
     function serialCell(r,i){
       if(r.pdfSerial)return '<strong>'+esc(r.pdfSerial)+'</strong><small class="fa-from">PDF記載</small>';
-      if(r.serialSource==='auto')return '<strong>'+esc(r.serial)+'</strong><small class="fa-from">自動補完　一覧表 '+r.choices[0].line+' 行</small>';
+      const revision=r.revisionIgnored?'<small class="fa-from">改訂符号を除外'+(r.choices.length===1?'　マスター品番 '+esc(r.choices[0].sku):'')+'</small>':'';
+      if(r.serialSource==='auto')return '<strong>'+esc(r.serial)+'</strong><small class="fa-from">自動補完　一覧表 '+r.choices[0].line+' 行</small>'+revision;
       if(r.choices?.length)return '<select aria-label="'+esc(r.sku)+'の整理No." id="faSerial'+i+'"><option value="">候補 '+r.choices.length+' 件から選択</option>'+
-        r.choices.map(c=>'<option value="'+esc(c.serial)+'">'+[c.serial,c.kind,c.customer,c.name,'一覧表 '+c.line+' 行'].filter(Boolean).map(esc).join(' ／ ')+'</option>').join('')+'</select>';
-      const why={unlinked:'マスターを指定',absent:'完全一致なし',invalid:'マスター要確認'};
+        r.choices.map(c=>'<option value="'+esc(c.serial)+'">'+[c.serial,r.revisionIgnored?c.sku:'',c.kind,c.customer,c.name,'一覧表 '+c.line+' 行'].filter(Boolean).map(esc).join(' ／ ')+'</option>').join('')+'</select>'+revision;
+      const why={unlinked:'マスターを指定',absent:'該当品番なし',invalid:'マスター要確認'};
       return '<span class="fa-stop">'+(why[r.serialSource]||'未確定')+'</span>';
     }
     function applyMaster(master){
@@ -265,7 +267,7 @@
       return `<section class="fa-panel"><b>工変No. ${esc(source.number)}　${rows.length} 件を一括発行</b>
         <p>各品番に〇初QR・エフ添付を設定します。承認・通知は変化点ごとに処理されます。</p>
         <div class="fa-scroll"><table><thead><tr><th>区分</th><th>品番</th><th>整理No.</th><th>ライン</th></tr></thead><tbody>
-        ${rows.map(r=>`<tr><td>${r.impact?'影響':'対象'}</td><td>${esc(r.sku)}</td><td>${esc(r.serial)} <small>${r.pdfSerial?'PDF記載':r.serialSource==='auto'?'自動補完':'候補選択'}</small></td><td>${esc(r.line||$('planLineName').value)}</td></tr>`).join('')}</tbody></table></div></section>`;
+        ${rows.map(r=>`<tr><td>${r.impact?'影響':'対象'}</td><td>${esc(r.sku)}</td><td>${esc(r.serial)} <small>${r.pdfSerial?'PDF記載':r.serialSource==='auto'?'自動補完':'候補選択'}${r.revisionIgnored?'（改訂符号を除外）':''}</small></td><td>${esc(r.line||$('planLineName').value)}</td></tr>`).join('')}</tbody></table></div></section>`;
     }
     async function save(data){
       if(!source)return null;

@@ -30,7 +30,34 @@ assert.equal(M.resolve(omitted[0],null).serialSource,'unlinked');
 assert.equal(M.resolve(omitted[1],master).serial,'');
 assert.equal(M.resolve(omitted[1],master).choices.length,2);
 assert.equal(M.resolve({...omitted[1],pdfSerial:'0013'},master).serialSource,'pdf');
-assert.equal(M.resolve({sku:'ABC123-0001Z'},master).serialSource,'absent');
+assert.equal(M.resolve({sku:'ABC123-0001Z'},master).serial,'0012');
+assert.equal(M.resolve({sku:'ABC123-0001Z'},master).revisionIgnored,true);
+assert.equal(M.resolve({sku:'ABC123-00012'},master).serialSource,'absent');
+const variants={modified:master.modified,index:M.indexRows([
+  {A:'0021',B:'ABC123-0020C',line:2},
+  {A:'0021',B:'ABC123-0020D',line:3},
+  {A:'0022',B:'ABC123-0021A',line:4},
+  {A:'0023',B:'ABC123-0021B',line:5},
+  {A:'0024',B:'ABC123-9G10Aa',line:6},
+  {A:'0025',B:'ABC123-000A',line:7}
+])};
+const lookup=sku=>M.resolve({sku},variants);
+for(const sku of ['ABC123-0020','ABC123-0020A','ＡＢＣ１２３－００２０ｂ','ABC1230020AB']){
+  const found=lookup(sku);
+  assert.equal(found.serial,'0021');assert.equal(found.revisionIgnored,true);
+}
+assert.equal(lookup('ABC123-0021B').serial,'0023');
+assert.equal(lookup('ABC123-0021B').revisionIgnored,false);
+assert.equal(lookup('ABC123-0021C').serial,'');
+assert.equal(lookup('ABC123-0021C').choices.length,2);
+assert.equal(lookup('ABC123-0021').serialSource,'choose');
+assert.equal(lookup('ABC123-9G10B').serial,'0024');
+assert.equal(lookup('ABC123-9G11B').serialSource,'absent');
+assert.equal(lookup('ABC123-000B').serialSource,'absent');
+assert.equal(lookup('ABC123-00201').serialSource,'absent');
+assert.equal(lookup('ABC123-0020A1').serialSource,'absent');
+assert.equal(lookup('ABC124-0020').serialSource,'absent');
+assert.equal(M.resolve({sku:'ABC123-0020A',pdfSerial:'0123'},variants).serial,'0123');
 assert.equal(M.resolve({sku:'ABC123-0003'},master).serialSource,'invalid');
 assert.equal(M.resolve({sku:'ABC123-0004'},master).serial,'CB012');
 assert.equal(F.partKey('ＡＢＣ１２３－０００１'),'ABC123-0001');
@@ -41,6 +68,12 @@ assert.throws(()=>F.parsePages([head,[...list,['0031',84,750,27],['ABC123-0001',
 (async()=>{
  const data={lineName:'L',content:'テスト'};
  const records=await F.prepare(number,rows,data);
+ const original={sku:'ABC123-0020B',page:2,impact:false};
+ const [viaLookup]=await F.prepare(number,[{...original,...lookup(original.sku)}],data);
+ const [viaPdf]=await F.prepare(number,[{...original,serial:'0021'}],data);
+ assert.equal(viaLookup.id,viaPdf.id);
+ const wrongRev=await F.transition(viaLookup.data,0,{role:'make',who:'team',sku:'ABC123-0020C',lot:'L1'});
+ assert.equal(wrongRev.phase,'hold');
  const auto=await F.prepare(number,[{...omitted[0],...M.resolve(omitted[0],master)}],data);
  assert.equal(auto[0].data.firstArticle.serialSource,'auto');
  assert.equal(auto[0].data.firstArticle.masterModified,master.modified);
