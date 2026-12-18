@@ -2,7 +2,8 @@
 
 - pdfjs-dist 5.4.624, Apache 2.0, npm build/pdf.min.mjs and build/pdf.worker.min.mjs. Both are served as JavaScript modules with a .js extension. See pdfjs-LICENSE.txt.
 - jsqr 1.4.0, Apache 2.0, npm dist/jsQR.js. See jsQR-LICENSE.txt.
-- The PDF and QR image are parsed in the browser.
+- fflate 0.8.2, MIT, npm esm/browser.js. See fflate-LICENSE.txt. Used for local XLSX decompression.
+- The PDF, master workbook and QR image are parsed in the browser.
 
 # Label PDF export dependencies
 

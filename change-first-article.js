@@ -5,6 +5,11 @@
   const compact=value=>clean(value).replace(/\s+/g,'');
   const part=value=>compact(value).replace(/[‐‑‒–—−ー]/g,'-');
   const partPattern=/^[A-Z0-9]{6}-[A-Z0-9]{4,6}$/;
+  const serialPattern=/^(?=.{4,8}$)(?=.*\d)[A-Z0-9]+(?:-[A-Z0-9]+)?$/;
+  function partKey(value){
+    const text=part(value).replace(/^([A-Z0-9]{6})([A-Z0-9]{4,6})$/,'$1-$2');
+    return partPattern.test(text)?text:'';
+  }
   const numberPattern=/^Q\d{2}[A-Z0-9]\d{2}$/;
   function parsePages(pages){
     const numbers=new Set(),parts=new Map();
@@ -18,35 +23,38 @@
       if(!head)return;
       const columns=cells.filter(c=>/^整理NO\.?$/.test(c.text)&&Math.abs(c.y-head.y)<5).sort((a,b)=>a.x-b.x);
       const impact=cells.find(c=>c.text.includes('影響')&&c.text.includes('品番')&&Math.abs(c.y-head.y)<5);
-      if(!columns.length||columns[0].x>head.x||(impact&&columns.length!==2))throw Error((i+1)+'ページの整理No.列を特定できません。原本を確認してください。');
-      const split=columns[1]?columns[1].x-10:Infinity;
+      // A TR list may omit either or both serial-number columns.
+      const mid=impact?(head.x+head.w/2+impact.x+impact.w/2)/2:Infinity;
+      const rightCol=impact&&columns.find(t=>t.x>head.x+head.w&&t.x<impact.x);
+      const leftCol=columns.find(t=>t.x<head.x);
+      const split=rightCol?rightCol.x-10:mid;
       const list=cells.filter(c=>c.y<head.y-5).sort((a,b)=>b.y-a.y);
+      const used=new Set();
       for(const c of list){
-        const sku=part(c.text);
-        if(!partPattern.test(sku))continue;
-        const right=c.x>=split;
-        const col=columns[+right];
+        const sku=partKey(c.text);
+        if(!sku)continue;
+        const right=c.x>=split,col=right?rightCol:leftCol,heading=right?impact:head;
+        // Keep descriptions, document numbers and serial values out of the SKU column.
+        if(Math.abs(c.x+c.w/2-heading.x-heading.w/2)>Math.max(55,heading.w))continue;
         const row=list.filter(t=>Math.abs(t.y-c.y)<2.6&&(t.x>=split)===right).sort((a,b)=>a.x-b.x);
-        const candidates=row.filter(t=>t.x<c.x&&Math.abs(t.x+t.w/2-col.x-col.w/2)<20&&/^\d{4}$/.test(t.text));
-        if(candidates.length!==1){missing++;continue;}
-        const serial=candidates[0].text;
-        const name=row.filter(t=>t.x>=c.x+c.w-2).map(t=>t.raw).join(' ').slice(0,80);
+        const candidates=col?row.filter(t=>t.x<c.x&&Math.abs(t.x+t.w/2-col.x-col.w/2)<20&&!/^[-ー―]+$/.test(t.text)):[];
+        if(candidates.length>1||candidates.length&&(!serialPattern.test(candidates[0].text)||used.has(candidates[0]))){missing++;continue;}
+        const serial=candidates[0]?.text||'';
+        if(serial)used.add(candidates[0]);
+        const name=row.filter(t=>t.x>=c.x+c.w-2&&(!right&&impact?t.x<mid:true)).map(t=>t.raw).join(' ').slice(0,80);
         const old=parts.get(sku);
-        if(old&&old.serial!==serial)throw Error(sku+' に複数の整理No.があります。原本を確認してください。');
-        if(!old||(!right&&old.impact))parts.set(sku,{sku,serial,name,impact:right,page:i+1});
+        if(old?.serial&&serial&&old.serial!==serial)throw Error(sku+' に複数の整理No.があります。原本を確認してください。');
+        if(!old||(!right&&old.impact))parts.set(sku,{sku,serial:serial||old?.serial||'',name,impact:right,page:i+1});
+        else if(!old.serial&&serial)old.serial=serial;
       }
       for(const col of columns){
-        const serials=list.filter(t=>Math.abs(t.x+t.w/2-col.x-col.w/2)<18&&/^\d{4}$/.test(t.text));
-        for(const s of serials){
-          const matches=list.filter(t=>t.x>s.x&&(t.x>=split)===(s.x>=split)&&Math.abs(t.y-s.y)<2.6&&partPattern.test(part(t.text)));
-          if(matches.length!==1)missing++;
-        }
+        if(list.some(t=>Math.abs(t.x+t.w/2-col.x-col.w/2)<18&&serialPattern.test(t.text)&&!used.has(t)))missing++;
       }
     });
     if(numbers.size!==1)throw Error('回答書No.を1件に特定できません。TRの回答書を含む文字情報付きPDFを選択してください。');
     if(missing)throw Error('品番と整理No.を一対一で読み取れない行があります。原本の一覧を確認してください。');
     const rows=[...parts.values()].sort((a,b)=>Number(a.impact)-Number(b.impact));
-    if(!rows.some(x=>!x.impact))throw Error('工程変更品番と整理No.が載った対象品番リストを確認できません。');
+    if(!rows.some(x=>!x.impact))throw Error('工程変更品番が載った対象品番リストを確認できません。');
     return {number:[...numbers][0],rows};
   }
   async function readPdf(file){
@@ -76,9 +84,13 @@
     if(!numberPattern.test(number)||!rows.length||rows.length>100||rows.length!==new Set(rows.map(r=>r.sku)).size)throw Error('工変No.と選択品番（1～100件）を確認してください。');
     const batchId=crypto.randomUUID();
     return Promise.all(rows.map(async(r,index)=>{
-      if(!partPattern.test(r.sku)||!/^\d{4}$/.test(r.serial))throw Error('品番・整理No.が不正です。');
+      if(!partPattern.test(r.sku)||!serialPattern.test(r.serial))throw Error('品番・整理No.が不正です。');
       const id='tr_'+(await digest('TR|'+number+'|'+r.sku)).slice(0,32);
       const a={v:1,batchId,index,impact:r.impact,sourcePage:r.page,serial:r.serial,salt:crypto.randomUUID(),rev:0,phase:'waiting',history:[]};
+      if(r.serialSource==='auto'||r.serialSource==='choice'){
+        a.serialSource=r.serialSource;
+        a.masterModified=r.masterModified;
+      }
       a.numberHash=await checkHash(a,'number',number);
       a.partHash=await checkHash(a,'part',r.sku.replace('-',''));
       return {id,data:{...data,serialNo:r.serial,lineName:r.line||data.lineName,firstArticle:a,deliveryTrackingEnabled:true,
@@ -138,7 +150,7 @@
     b.history=[...a.history,event];
     return b;
   }
-  const api={parsePages,readPdf,prepare,issue,roles,status,transition};
+  const api={partKey,serialPattern,parsePages,readPdf,prepare,issue,roles,status,transition};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.FirstArticle=api;
 })(globalThis);
