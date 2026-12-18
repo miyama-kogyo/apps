@@ -17,6 +17,14 @@
   style.textContent=`
   .fa-panel{background:#f5faf9;color:#193c3a;border:1px solid #a8ccc5;border-radius:10px;padding:16px;margin:12px 0 18px;font:14px/1.6 "Yu Gothic",Meiryo,sans-serif;overflow-wrap:anywhere;min-width:0}
   .fa-panel [hidden]{display:none!important}
+  #faImport{padding:0;margin:0 0 14px;border-radius:6px;border-color:#d1dfd9;background:#f8faf9}
+  #faFold>summary{padding:9px 13px;cursor:pointer;color:#295348;font-weight:600;line-height:1.5;border-radius:6px}
+  #faFold>summary:hover,#faFold>summary:focus-visible{background:#e7f2ed}
+  #faFold>summary::marker{color:#36715e}
+  #faFoldState{font-size:12px;margin-left:8px;color:#146457}
+  #faFold>div{border-top:1px solid #d1dfd9;padding:12px}
+  #faFold .fa-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  #faFold .fa-actions p{flex:1 1 300px;margin:0}
   .fa-panel p{margin:.45em 0}.fa-head,.fa-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .fa-head{justify-content:space-between}.fa-head strong{font-size:17px}
   .fa-panel button,.fa-panel a{background:white;color:#125b53;border:1px solid #84b2a8;border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit;font-weight:700;text-decoration:none;display:inline-block}
@@ -50,10 +58,12 @@
     if(!F)return null;
     const serial=$('planSerialNo'),delivery=$('planDeliveryRequired');
     const panel=$('faImport');
-    panel.innerHTML=`<div class="fa-head"><strong>TR 工程変更連絡書</strong>
+    panel.innerHTML=`<details id="faFold">
+      <summary>TR 工程変更連絡書の取り込み（任意）<span id="faFoldState" role="status"></span></summary>
+      <div><div class="fa-actions">
+      <p>回答書と対象品番リストを含むPDFから、品番ごとに変化点と〇初QRを発行します。PDFは端末内で読み取ります。</p>
       <div class="fa-row">${btn('faChoose','PDFを取り込む')}<input id="faPdf" type="file" accept=".pdf,application/pdf" hidden>
       <a id="faOriginal" target="_blank" rel="noopener" hidden>原本を見る</a>${btn('faClear','取込解除')}</div></div>
-      <p>回答書と対象品番リストを含むPDFから、品番ごとに変化点と〇初QRを発行します。PDFは端末内で読み取ります。</p>
       <div class="fa-master" id="faMasterArea">
         <div class="fa-row"><b>整理No.の自動補完</b>${btn('faLink','整理No一覧.xlsx を選択')}${btn('faReconnect','再接続')}${btn('faUnlink','連携解除')}
           <input type="file" id="faMasterFile" accept=".xlsx" hidden>
@@ -68,7 +78,8 @@
       <div class="fa-scroll"><table><thead><tr><th>発行</th><th>区分</th><th>品番</th><th>整理No.</th><th class="fa-name">品名</th><th>個別ライン</th></tr></thead><tbody id="faRows"></tbody></table></div>
       <p>影響品番は必要な行のみ選択してください。個別ラインが空欄の行は下の対象ラインを使います。工程・日程・承認経路は共通です。</p>
       <label><input type="checkbox" id="faVerified"> 原本の回答書No.と、選択した品番・整理No.の組み合わせを確認しました</label>
-      </div>`;
+      </div></div></details>`;
+    const fold=$('faFold'),foldState=$('faFoldState');
     let source=null,original=null,busy=false,invalid=false,blob='',saving=false;
     const picked=()=>!source?[]:source.rows.filter(x=>x.selected);
     const M=root.ChangeSerialMaster;
@@ -137,7 +148,9 @@
     $('faUnlink').onclick=()=>changeLink(()=>connection.forget());
     const reset=()=>{
       if(blob)URL.revokeObjectURL(blob);
-      blob='';source=null;invalid=false;
+      blob='';source=null;invalid=false;foldState.textContent='';
+      const error=$('planRegistrationError');
+      if(error&&fold.contains(error))error.hidden=true;
       $('faPdf').value='';$('faOriginal').hidden=true;$('faOriginal').removeAttribute('href');
       $('faList').hidden=true;$('faClear').hidden=true;$('faRows').replaceChildren();
       $('faInfo').textContent=$('faError').textContent='';$('faVerified').checked=false;
@@ -151,6 +164,7 @@
       const chosen=picked(),n=chosen.filter(r=>r.impact).length;
       $('faCount').textContent='発行 '+chosen.length+' 件（対象 '+(chosen.length-n)+'・影響 '+n+'）';
       const pending=chosen.filter(r=>!r.serial).length;
+      foldState.textContent='取込済み　'+chosen.length+'件選択'+(pending?'（未確定 '+pending+'件）':'');
       serial.value=chosen.length===1?chosen[0].serial||'未確定':'PDFから '+chosen.length+' 件';
       const filled=chosen.filter(r=>r.serialSource==='auto').length;
       const manual=chosen.filter(r=>r.serialSource==='choice').length;
@@ -199,10 +213,13 @@
     $('faTargets').onclick=()=>select(true);
     $('faNone').onclick=()=>select(false);
     $('faChoose').onclick=()=>{if(!saving&&!busy)$('faPdf').click();};
-    $('faClear').onclick=()=>{if(!busy&&!saving)reset();};
+    $('faClear').onclick=()=>{
+      if(busy||saving)return;
+      reset();fold.open=false;fold.querySelector('summary').focus();
+    };
     $('faPdf').onchange=async e=>{
       const file=e.target.files[0];if(!file||busy||saving)return;
-      reset();setBusy(true);
+      reset();setBusy(true);foldState.textContent='PDF読取中';
       $('faInfo').textContent='PDFから回答書No.と対象品番を確認しています…';
       try{
         const parsed=await F.readPdf(file);
@@ -222,7 +239,7 @@
         applyMaster(master);
         select(true);$('faList').hidden=false;
       }catch(err){
-        reset();invalid=true;$('faError').textContent='読取中止　'+err.message+'　別のPDFを選ぶか、取込解除してください。';
+        reset();invalid=true;fold.open=true;foldState.textContent='読取エラー';$('faError').textContent='読取中止　'+err.message+'　別のPDFを選ぶか、取込解除してください。';
       }finally{setBusy(false);$('faClear').hidden=false;}
     };
     function validate(attachment){
@@ -248,12 +265,12 @@
       saving=true;panel.inert=true;
       try{
         if(picked().some(r=>!r.pdfSerial)&&!await connection?.unchanged()){
-          applyMaster(null);
+          applyMaster(null);fold.open=true;
           throw Error('マスターが更新されたか、再読取できません。再接続またはファイルの再選択後、整理No.を確認してください。');
         }
         const records=await F.prepare(source.number,picked(),data);
         const saved=await F.issue(api.db,api.doc,api.runTransaction,records);
-        reset();return saved;
+        reset();fold.open=false;return saved;
       }finally{saving=false;panel.inert=false;}
     }
     const done=modal('faDone','工変初品の一括印刷',`

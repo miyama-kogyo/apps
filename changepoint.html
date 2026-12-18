@@ -1848,7 +1848,7 @@
   <script src="change-quality-mail.js?v=20261208-1"></script>
   <script src="change-first-article.js?v=20261218-2"></script>
   <script src="change-serial-master.js?v=20261218-2"></script>
-  <script src="change-first-ui.js?v=20261218-2"></script>
+  <script src="change-first-ui.js?v=20261218-3"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -2300,6 +2300,8 @@
 
     let boardScrollTop = 0;
     function showScreen(screen){
+      const importFold=document.getElementById('faFold');
+      if(screen==='planned' && importFold)importFold.open=false;
       if (mainMenu.style.display !== 'none' && screen !== 'menu') boardScrollTop = window.scrollY;
       mainMenu.style.display = (screen === 'menu') ? 'block' : 'none';
       Object.entries(screens).forEach(([key, el]) => {
@@ -3281,6 +3283,8 @@
       const error=document.getElementById('planRegistrationError');
       error.textContent=message;error.hidden=false;
       const field=document.getElementById(id);
+      const fold=field?.closest('#faFold');
+      if(fold)fold.open=true;
       field?.insertAdjacentElement('afterend',error);
       field?.setAttribute('aria-invalid','true');
       field?.focus();field?.scrollIntoView({block:'center',behavior:'smooth'});
