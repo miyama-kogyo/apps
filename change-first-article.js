@@ -143,6 +143,10 @@
     return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
   }
   const checkHash=(a,field,value)=>digest(a.salt+'|'+field+'|'+value);
+  const qcNote='社内用／品管で初品エフ照合\n品管OKで照合完了';
+  function labelNote(item){
+    return item.firstArticle&&item.boxLabelNote==='社内用／初品エフ照合必須\n物流Gで照合後に切替便を記録'?qcNote:item.boxLabelNote;
+  }
   async function prepare(number,rows,data){
     if(!numberPattern.test(number)||!rows.length||rows.length>100||rows.length!==new Set(rows.map(r=>r.sku)).size)throw Error('工変No.と選択品番（1～100件）を確認してください。');
     const batchId=crypto.randomUUID();
@@ -159,7 +163,7 @@
       a.partHash=await checkHash(a,'part',r.sku.replace('-',''));
       return {id,data:{...data,serialNo:r.serial,lineName:r.line||data.lineName,firstArticle:a,deliveryTrackingEnabled:true,
         logisticsInstructionSelections:[...new Set([...(data.logisticsInstructionSelections||[]),'エフ添付'])],
-        boxLabelTitle:'工変初品',boxLabelNote:'社内用／初品エフ照合必須\n物流Gで照合後に切替便を記録'}};
+        boxLabelTitle:'工変初品',boxLabelNote:qcNote}};
     }));
   }
   async function issue(db,doc,runTransaction,records){
@@ -173,18 +177,24 @@
     return records.map(r=>({...r.data,_id:r.id,docType:'changepoint',createdAt:new Date()}));
   }
   const roles={qc:'品管',make:'製造',ship:'物流G',reset:'是正確認'};
+  // Older records may still be waiting for a second scan after a successful QC check.
+  function complete(a){
+    if(a?.v!==1||!['waiting','released'].includes(a.phase)||!a.qc?.who)return false;
+    if(a.ship)return a.phase==='released'&&!!a.make?.lotHash&&!!a.ship.who&&a.ship.who!==a.qc.who;
+    return !!a.qc.at&&Array.isArray(a.history)&&a.history.some(e=>
+      e.role==='qc'&&e.result==='OK'&&e.who===a.qc.who&&e.at===a.qc.at);
+  }
   function status(a){
     if(a.phase==='hold')return '保留・是正待ち';
-    if(a.phase==='released')return '物流G照合済';
-    if(a.qc&&a.make)return '物流G待ち';
-    return a.qc?'製造待ち':a.make?'品管待ち':'品管・製造待ち';
+    if(complete(a))return '品管OK・照合完了';
+    return a.qc||a.phase==='released'?'照合履歴を確認':'品管待ち';
   }
   async function transition(item,rev,input){
     const a=item.firstArticle,role=input.role,who=clean(input.who);
     if(!a||a.v!==1||a.rev!==rev||item.serialNo!==a.serial||item.deliveryTrackingEnabled!==true)throw Error('登録情報が変わりました。〇初QRを読み直してください。');
-    if(!who||who.length>40||!Object.hasOwn(roles,role))throw Error('担当と氏名を確認してください。');
-    if(a.phase==='released'||item.deliverySwitch)throw Error('照合済みです。');
-    if((a.phase==='hold')!==(role==='reset'))throw Error('保留時は是正を記録してください。');
+    if(!who||who.length>40||!['qc','reset'].includes(role))throw Error('担当と氏名を確認してください。');
+    if(complete(a)||item.deliverySwitch)throw Error('照合済みです。');
+    if(a.phase==='hold'?role!=='reset':(role!=='qc'||a.phase!=='waiting'||a.qc))throw Error('照合状態を確認してください。保留時は是正を記録してください。');
     const b={...a,rev:a.rev+1};
     const at=new Date().toISOString(),event={role,who,at,result:'OK'};
     if(role==='reset'){
@@ -192,23 +202,12 @@
       if(!reason||reason.length>120)throw Error('是正内容を120文字以内で記入してください。');
       event.reason=reason;b.phase='waiting';delete b.qc;delete b.make;
     }else{
-      if(a[role])throw Error('この工程は照合済みです。');
-      if(role==='ship'){
-        if(!a.qc||!a.make)throw Error('品管・製造の両方の確認が必要です。');
-        if(compact(who)===compact(a.qc.who))throw Error('物流Gは品管と別の担当者が照合してください。');
-      }
-      const number=compact(input.number),sku=part(input.sku).replace(/-/g,''),lot=clean(input.lot);
-      if((role!=='make'&&!number)||(role!=='qc'&&(!sku||!lot||lot.length>80)))throw Error('現物の照合項目を入力してください。');
-      const errors=[];
-      if(role!=='make'&&await checkHash(a,'number',number)!==a.numberHash)errors.push('工変No.');
-      if(role!=='qc'&&await checkHash(a,'part',sku)!==a.partHash)errors.push('品番');
-      if(role==='ship'&&await checkHash(a,'lot',lot)!==a.make.lotHash)errors.push('ロット');
-      if(errors.length){
-        event.result=errors.join('・')+'不一致';b.phase='hold';delete b.qc;delete b.make;
+      const number=compact(input.number);
+      if(!number)throw Error('初品エフの工変No.を入力してください。');
+      if(await checkHash(a,'number',number)!==a.numberHash){
+        event.result='工変No.不一致';b.phase='hold';delete b.qc;delete b.make;
       }else{
-        b[role]={who,at};
-        if(role==='make')b.make.lotHash=await checkHash(a,'lot',lot);
-        if(role==='ship')b.phase='released';
+        b.qc={who,at};b.phase='released';
       }
     }
     b.history=[...a.history,event];
@@ -229,7 +228,7 @@
       remarks:[item.remarks,note].filter(Boolean).join('\n')
     };
   }
-  const api={partKey,serialPattern,parsePages,readPdf,prepare,issue,roles,status,transition,handoverNote,verificationPatch};
+  const api={partKey,serialPattern,parsePages,readPdf,prepare,issue,roles,complete,labelNote,status,transition,handoverNote,verificationPatch};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.FirstArticle=api;
 })(globalThis);

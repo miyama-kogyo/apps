@@ -1855,9 +1855,9 @@
   <script src="change-delivery-core.js?v=20261201-balanced-label"></script>
   <script src="change-label-export.js?v=20261201-balanced-label"></script>
   <script src="change-quality-mail.js?v=20261208-1"></script>
-  <script src="change-first-article.js?v=20261218-3"></script>
+  <script src="change-first-article.js?v=20261218-4"></script>
   <script src="change-serial-master.js?v=20261218-4"></script>
-  <script src="change-first-ui.js?v=20261218-10"></script>
+  <script src="change-first-ui.js?v=20261218-11"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -4788,7 +4788,7 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
       document.getElementById('boxLogisticsSelections').innerHTML=ChangeDelivery.logisticsPresets.map(name=>`<label class="distribution-option"><input type="checkbox" value="${name}" ${item.logisticsInstructionSelections?.includes(name)?'checked':''}><span>${name}</span></label>`).join('');
       document.getElementById('boxLogisticsInstruction').value=item.logisticsInstruction||'';
       document.getElementById('boxLabelTitle').value=item.boxLabelTitle||item.content||'';
-      document.getElementById('boxLabelNote').value=item.boxLabelNote??ChangeDelivery.defaultLabelNote;
+      document.getElementById('boxLabelNote').value=(window.FirstArticle?.labelNote(item)??item.boxLabelNote)??ChangeDelivery.defaultLabelNote;
       document.getElementById('boxDeliveryRequired').disabled=!!item.firstArticle;
       document.getElementById('boxDeliveryRequired').value=item.deliveryTrackingEnabled===true?'yes':'no';
       syncBoxDeliveryMode();

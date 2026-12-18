@@ -450,7 +450,7 @@
           const pages=[];let sheet;
           for(const item of items){
             const qr=await api.qr('MIYAMA-CP:1:'+item._id);
-            const page=new DOMParser().parseFromString(ChangeDelivery.labelHtml(item,qr,1),'text/html');
+            const page=new DOMParser().parseFromString(ChangeDelivery.labelHtml({...item,boxLabelNote:F.labelNote(item)},qr,1),'text/html');
             if(!sheet||sheet.querySelectorAll('.box-label').length===8){
               sheet=page.querySelector('main');pages.push(sheet);
             }else sheet.querySelector('.label-cell:empty').appendChild(page.querySelector('article'));
@@ -485,8 +485,6 @@
         <p id="faReadTime" hidden></p>
         <label>担当者名<input id="faWho" autocomplete="off" maxlength="40"></label>
         <label>初品エフに記入された工変No.<input id="faNumber" autocomplete="off" placeholder="手書きの番号を入力"></label>
-        <label>現品の品番<input id="faSku" autocomplete="off"></label>
-        <label>現品のロット<input id="faLot" autocomplete="off" maxlength="80"></label>
         <label>是正内容（再照合が必要です）<input id="faReason" maxlength="120" autocomplete="off"></label>
         ${btn('faSubmit','照合して記録')}
       </div>`);
@@ -499,7 +497,7 @@
     scan.oncancel=e=>{if(working)e.preventDefault();};
     function blank(){
       current=null;$('faFields').hidden=true;$('faState').replaceChildren();$('faScanError').textContent='';
-      for(const id of ['faNumber','faSku','faLot','faReason','faImage','faWho'])$(id).value='';
+      for(const id of ['faNumber','faReason','faImage','faWho'])$(id).value='';
     }
     function open(id='',autoCamera=false){
       if(working||scan.open)return;
@@ -512,7 +510,7 @@
     scan.addEventListener('close',()=>{stopCamera();blank();$('faCode').value='';expected='';});
     $('faRole').onchange=()=>{
       const role=$('faRole').value;
-      for(const [id,show] of Object.entries({faNumber:['qc','ship'].includes(role),faSku:['make','ship'].includes(role),faLot:['make','ship'].includes(role),faReason:role==='reset'})){
+      for(const [id,show] of Object.entries({faNumber:role==='qc',faReason:role==='reset'})){
         $(id).value='';$(id).closest('label').hidden=!show;
       }
       $('faReadTime').hidden=role!=='qc';
@@ -535,11 +533,12 @@
         const item=active(await api.getDocFromServer(ref)),a=item.firstArticle;
         $('faState').innerHTML='<p class="fa-tag">整理No. '+esc(item.serialNo)+' ／ '+esc(item.lineName)+'　'+esc(F.status(a))+'</p><p>'+esc(item.content)+'</p>';
         if(item.remarks)$('faState').insertAdjacentHTML('beforeend',remarksHtml(item));
-        if(a.phase==='released')return;
-        const options=a.phase==='hold'?['reset']:a.qc&&a.make?['ship']:['qc','make'].filter(r=>!a[r]);
-        const names={qc:'品管 ｜ エフへの転記確認',make:'製造 ｜ 現品とロット登録',ship:'物流G ｜ 引渡し時の照合',reset:'是正確認 ｜ 保留解除'};
+        if(F.complete(a))return;
+        if(a.phase!=='hold'&&(a.phase!=='waiting'||a.qc))throw Error('照合履歴を確認してください。');
+        const options=[a.phase==='hold'?'reset':'qc'];
+        const names={qc:'品管 ｜ 初品エフの工変No.確認',reset:'是正確認 ｜ 保留解除'};
         $('faRole').innerHTML=options.map(r=>'<option value="'+r+'">'+names[r]+'</option>').join('');
-        $('faReadTime').textContent='照合が一致したら、QRの読取時刻をエフ引き渡し日時として備考に記録します。';
+        $('faReadTime').textContent='工変No.が一致すると照合完了です。QRの読取時刻を備考に記録します。';
         $('faRole').onchange();$('faWho').value=api.actor();current={ref,rev:a.rev,readAt};$('faFields').hidden=false;
       }catch(err){$('faScanError').textContent=err.message;}
       finally{lock(false);}
@@ -750,7 +749,7 @@
     $('faSubmit').onclick=async()=>{
       if(working||!current)return;
       const {ref,rev,readAt}=current;lock(true);
-      const input={role:$('faRole').value,who:$('faWho').value,sku:$('faSku').value,number:$('faNumber').value,lot:$('faLot').value,reason:$('faReason').value};
+      const input={role:$('faRole').value,who:$('faWho').value,number:$('faNumber').value,reason:$('faReason').value};
       try{
         const patch=await api.runTransaction(api.db,async tx=>{
           const item=active(await tx.get(ref)),next=await F.transition(item,rev,input);
@@ -761,7 +760,8 @@
         const a=patch.firstArticle;
         blank();$('faCode').value='';
         const last=a.history.at(-1);
-        const message=a.phase==='hold'?last.result+'　出荷保留。現物と原本を確認し、是正後に再照合してください。':F.roles[input.role]+' 記録済　'+F.status(a)+(a.phase==='released'?'。通常のかんばん照合に進んでください。':'。次の作業では〇初QRを読み直してください。');
+        const message=a.phase==='hold'?last.result+'　出荷保留。現物と原本を確認し、是正後に再照合してください。':
+          F.complete(a)?F.status(a)+'。':'是正を記録しました。品管で〇初QRを読み直してください。';
         $(a.phase==='hold'?'faScanError':'faState').textContent=message;
         if(patch.remarks){
           const note=document.createElement('p');
@@ -780,7 +780,7 @@
       if(!a)return '';
       return `<section class="fa-panel"><div class="fa-head"><strong>工変初品 ｜ ${esc(F.status(a))}</strong>
         ${!ChangeDelivery.canceled(item)?btn('faOpen','〇初QRで照合'):''}</div>
-        <p>${a.serialSource==='manual'?'対象品番・整理No.　手入力':(a.impact?'影響':'対象')+'品番　原本 '+esc(a.sourcePage)+' ページ'} ／ 品管・製造の確認後、物流Gで引渡し照合</p>
+        <p>${a.serialSource==='manual'?'対象品番・整理No.　手入力':(a.impact?'影響':'対象')+'品番　原本 '+esc(a.sourcePage)+' ページ'} ／ 品管の工変No.確認で照合完了</p>
         ${remarksHtml(item)}
         <details><summary>照合履歴（${a.history.length}件）</summary>${a.history.map(h=>'<p>'+esc(new Date(h.at).toLocaleString('ja-JP'))+' '+esc(F.roles[h.role])+' '+esc(h.who)+' '+esc(h.result)+' '+esc(h.reason)+'</p>').join('')}</details>
         ${btn('faReprint','同時発行分を再印刷')}</section>`;

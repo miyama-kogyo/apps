@@ -87,8 +87,8 @@ for(const bad of [list.filter(r=>r[0]!=='ABC123-0002'),[...list,['0031',84,750,2
  const [viaLookup]=await F.prepare(number,[{...original,...lookup(original.sku)}],data);
  const [viaPdf]=await F.prepare(number,[{...original,serial:'0021'}],data);
  assert.equal(viaLookup.id,viaPdf.id);
- const wrongRev=await F.transition(viaLookup.data,0,{role:'make',who:'team',sku:'ABC123-0020C',lot:'L1'});
- assert.equal(wrongRev.phase,'hold');
+ // Product identity remains tied to the full SKU for the delivery app.
+ assert.notEqual(viaLookup.id,(await F.prepare(number,[{...original,sku:'ABC123-0020C',serial:'0021'}],data))[0].id);
  const auto=await F.prepare(number,[{...omitted[0],...M.resolve(omitted[0],master)}],data);
  assert.equal(auto[0].data.firstArticle.serialSource,'auto');
  assert.equal(auto[0].data.firstArticle.masterModified,master.modified);
@@ -113,24 +113,27 @@ for(const bad of [list.filter(r=>r[0]!=='ABC123-0002'),[...list,['0031',84,750,2
  const qc=F.verificationPatch(item,await step('qc',{number}),readAt);
  assert.equal(qc.remarks,'先の記録\nエフ引き渡し日時　2026/01/02 00:00:12（日本時間）　品管　QC');
  assert.equal(qc.firstArticle.qc.readAt,readAt);assert.equal(qc.firstArticle.history[0].readAt,readAt);
+ assert.equal(qc.firstArticle.phase,'released');assert(F.complete(qc.firstArticle));
+ assert.equal(F.status(qc.firstArticle),'品管OK・照合完了');
+ assert(!qc.firstArticle.ship&&!qc.firstArticle.make);
+ assert.equal(qc.firstArticle.history.length,1);
+ assert(F.complete({...qc.firstArticle,phase:'waiting'}));
+ assert(!F.complete({...qc.firstArticle,phase:'hold'}));
+ assert(!F.complete({...qc.firstArticle,history:[]}));
+ assert.equal(F.status(badQc),'保留・是正待ち');
+ const hold={...item,firstArticle:badQc};
+ await assert.rejects(F.transition(hold,1,{role:'qc',who:'team',number}));
+ await assert.rejects(F.transition(hold,1,{role:'reset',who:'team'}));
+ const reset=await F.transition(hold,1,{role:'reset',who:'team',reason:'原本確認'});
+ assert.equal(reset.phase,'waiting');assert(!F.complete(reset));
+ const retry=await F.transition({...hold,firstArticle:reset},2,{role:'qc',who:'team',number});
+ assert.equal(retry.phase,'released');assert(F.complete(retry));
+ assert.equal(retry.history.length,3);
+ await assert.rejects(step('make',physical));await assert.rejects(step('qc',{number:''}));
  Object.assign(item,qc);
- await assert.rejects(F.transition(item,0,{who:'test',role:'make',...physical}));
- item.firstArticle=await step('make',physical);
- assert(!('remarks' in F.verificationPatch(item,item.firstArticle,readAt)));
- await assert.rejects(step('ship',{number,...physical},'qc'));
- for(const bad of [{number:'Q00A02'},{sku:'ABC123-0002'},{lot:'L0002'}]){
-   const held=await step('ship',{number,...physical,...bad});
-   assert.equal(held.phase,'hold');assert(!held.qc&&!held.make);
-   const hold={...item,firstArticle:held};
-   await assert.rejects(F.transition(hold,held.rev,{role:'ship',who:'test',number,...physical}));
-   await assert.rejects(F.transition(hold,held.rev,{role:'reset',who:'test'}));
-   const reset=await F.transition(hold,held.rev,{role:'reset',who:'test',reason:'原本再確認'});
-   assert.equal(reset.phase,'waiting');assert(!reset.qc&&!reset.make);
- }
- item.firstArticle=await step('ship',{number,...physical});
- assert(!('remarks' in F.verificationPatch(item,item.firstArticle,readAt)));
- assert.equal(item.firstArticle.phase,'released');assert.equal(item.firstArticle.history.length,3);
- await assert.rejects(step('ship',{number,...physical}));
- console.log('PASS change text, missing/ambiguous lists, QC scan time (JST), PDF pairing, duplicates and atomicity, stale updates, independent checks, mismatch, correction and release.');
+ await assert.rejects(F.transition(item,0,{who:'test',role:'qc',number}));
+ await assert.rejects(step('qc',{number}));
+ await assert.rejects(step('make',physical));await assert.rejects(step('ship',{number,...physical}));
+ console.log('PASS PDF, pairing, duplicates, QC only, legacy completion, hold, correction, timestamps and replay.');
 })().catch(err=>{console.error(err);process.exitCode=1;});
 
