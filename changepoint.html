@@ -1852,12 +1852,12 @@
       sync();
     })();
   </script>
-  <script src="change-delivery-core.js?v=20261201-balanced-label"></script>
+  <script src="change-delivery-core.js?v=20261218-1"></script>
   <script src="change-label-export.js?v=20261201-balanced-label"></script>
   <script src="change-quality-mail.js?v=20261208-1"></script>
-  <script src="change-first-article.js?v=20261218-4"></script>
+  <script src="change-first-article.js?v=20261218-5"></script>
   <script src="change-serial-master.js?v=20261218-4"></script>
-  <script src="change-first-ui.js?v=20261218-11"></script>
+  <script src="change-first-ui.js?v=20261218-12"></script>
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js';
     import {
@@ -4829,16 +4829,18 @@ ${data.documentUrl ? `<div class="section"><div class="section-title">📁 添�
     async function renderBoxLabelWindow(w,item,count,print,saved=print){
       w.document.title='明示を準備中';w.document.body.textContent='準備中';
       const qr=await createQrDataUrl('MIYAMA-CP:1:'+item._id);
+      if(item.firstArticle)item=await firstArticleUI.prepareLabel(item);
       const html=ChangeDelivery.labelHtml(item,qr,count);
       if(w.closed)return;
       w.document.open();w.document.write(html);w.document.close();
       if(!saved)w.document.title='未保存の明示プレビュー';
       await Promise.all(Array.from(w.document.images,img=>img.decode()));await w.document.fonts.ready;
-      for(const title of w.document.querySelectorAll('.label-title')){
+      ChangeDelivery.fitArticleLabels(w.document);
+      for(const title of w.document.querySelectorAll('.box-label:not(.article-label) .label-title')){
         let size=32;while(title.scrollHeight>title.clientHeight+1&&size>16){size--;title.style.fontSize=size+'px';}
         if(title.scrollHeight>title.clientHeight+1)throw Error('明示の見出しが長すぎます。短くしてください。');
       }
-      for(const card of w.document.querySelectorAll('.box-label')){
+      for(const card of w.document.querySelectorAll('.box-label:not(.article-label)')){
         const note=card.querySelector('.label-note');let size=17;
         while(note.scrollHeight>note.clientHeight+1&&size>12){size--;note.style.fontSize=size+'px';}
         if(note.scrollHeight>note.clientHeight+1||card.scrollHeight>card.clientHeight+1)throw Error('明示の文字が枠に収まりません。見出し・連絡文を短くしてください。');

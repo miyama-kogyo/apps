@@ -147,6 +147,18 @@
   function labelNote(item){
     return item.firstArticle&&item.boxLabelNote==='社内用／初品エフ照合必須\n物流Gで照合後に切替便を記録'?qcNote:item.boxLabelNote;
   }
+  async function matchesLabel(item,sku){
+    const a=item.firstArticle,key=partKey(sku);
+    return !!(a&&key&&item.serialNo===a.serial&&await checkHash(a,'part',key.replace('-',''))===a.partHash);
+  }
+  async function masterLabel(item,master){
+    if(!master)return null;
+    for(const [sku,group] of master.index.exact){
+      const row=group.get(item.serialNo);
+      if(row&&await matchesLabel(item,sku))return {sku,name:row.name};
+    }
+    return null;
+  }
   async function prepare(number,rows,data){
     if(!numberPattern.test(number)||!rows.length||rows.length>100||rows.length!==new Set(rows.map(r=>r.sku)).size)throw Error('工変No.と選択品番（1～100件）を確認してください。');
     const batchId=crypto.randomUUID();
@@ -228,7 +240,7 @@
       remarks:[item.remarks,note].filter(Boolean).join('\n')
     };
   }
-  const api={partKey,serialPattern,parsePages,readPdf,prepare,issue,roles,complete,labelNote,status,transition,handoverNote,verificationPatch};
+  const api={partKey,serialPattern,parsePages,readPdf,prepare,issue,roles,complete,labelNote,matchesLabel,masterLabel,status,transition,handoverNote,verificationPatch};
   if(typeof module==='object'&&module.exports)module.exports=api;
   else root.FirstArticle=api;
 })(globalThis);

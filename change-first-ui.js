@@ -62,6 +62,11 @@
   #faCameraPanel .fa-lens:after{content:"";position:absolute;inset:8%;border:2px solid #fff;border-radius:8px;box-shadow:0 0 0 100vmax #001b1c55;pointer-events:none}
   #faVideo{display:block;object-fit:cover;width:100%;height:100%}
   #faScan #faManual{margin-top:10px}
+  .fa-label-edit{padding:8px 10px;border-bottom:1px solid #cde3de;display:grid;grid-template-columns:40% 1fr;gap:4px 10px}
+  .fa-label-edit>div,.fa-label-edit label:last-child{grid-column:1/-1}
+  .fa-panel .fa-label-edit label{margin:0;min-width:0;font-size:13px}
+  .fa-panel .fa-label-edit input{display:block;font-size:14px;font-weight:400}
+  .fa-panel .fa-label-edit input[readonly]{background:#eef4f3}
   @media(max-width:580px){.fa-panel{padding:10px}.fa-panel th,.fa-panel td{padding:6px}.fa-panel .fa-name{display:none}}
   `;
   document.head.appendChild(style);
@@ -94,6 +99,7 @@
         <label><input type="checkbox" id="faByHand"> 品番を手入力して〇初QRも発行する</label>
         <div id="faManualPart" hidden>
           <label>対象品番（1品番）<input type="text" id="faHandSku" autocomplete="off" maxlength="30"></label>
+          <label>品名（〇初ラベル用）<input type="text" id="faHandName" maxlength="80" autocomplete="off"></label>
           <p>下の「対象整理No」欄にも入力してください。</p>
           <label><input type="checkbox" id="faHandCheck"> 原本と工変No.・品番・整理No.を照合しました</label>
         </div>
@@ -234,7 +240,7 @@
       if(activeImport())setDelivery(false);
       $('faOnly').hidden=$('faManualPart').hidden=$('faTextTools').hidden=true;
       $('faMasterArea').hidden=false;
-      $('faHandSku').value='';manual.checked=$('faHandCheck').checked=false;
+      $('faHandName').value=$('faHandSku').value='';manual.checked=$('faHandCheck').checked=false;
       blob='';source=original=null;invalid=false;foldState.textContent='';bulk.checked=false;
       const error=$('planRegistrationError');
       if(error&&fold.contains(error))error.hidden=true;
@@ -388,8 +394,8 @@
     }
     function issueRows(){
       if(partial())return [{sku:F.partKey($('faHandSku').value),serial:serial.value.normalize('NFKC').trim().toUpperCase(),
-        line:'',impact:false,page:null,serialSource:'manual'}];
-      return picked().map(r=>({...r,line:bulk.checked?r.line:''}));
+        name:$('faHandName').value.trim(),line:'',impact:false,page:null,serialSource:'manual'}];
+      return picked().map(r=>({...r,name:r.name||r.choices?.find(c=>c.serial===r.serial)?.name||'',line:bulk.checked?r.line:''}));
     }
     function preview(){
       if(!source)return '';
@@ -412,14 +418,77 @@
         const selected=issueRows();
         const records=await F.prepare(source.number,selected,data);
         const saved=await F.issue(api.db,api.doc,api.runTransaction,records);
+        saved.forEach((item,i)=>rememberPart(item,selected[i]));
         for(const r of selected)source.issued.set(r.sku,r.serial);
         nextImport=source.issued.size<source.rows.length?{file:source.file,issued:source.issued}:null;
         reset();fold.open=false;return saved;
       }finally{saving=false;panel.inert=false;}
     }
+    // Keep the exact revision and name for printing, without adding raw part numbers to shared records.
+    const printedParts=new Map();
+    const printKey=item=>'miyama-first-label-'+item.firstArticle.partHash;
+    function rememberPart(item,{sku,name}){
+      const key=printKey(item),part={sku,name};
+      printedParts.set(key,part);
+      try{sessionStorage.setItem(key,JSON.stringify(part));}catch{}
+    }
+    function localPart(item){
+      const key=printKey(item);
+      if(printedParts.has(key))return printedParts.get(key);
+      try{return JSON.parse(sessionStorage.getItem(key))||{};}catch{return {};}
+    }
+    async function labelMaster(){
+      try{
+        await connection?.ready;
+        return connection?.linked?await connection.refresh():null;
+      }catch{return null;}
+    }
+    async function prepareLabel(item,fields){
+      let product=fields||localPart(item);
+      if(!fields&&(!product.sku||!product.name)){
+        const restored=await F.masterLabel(item,await labelMaster());
+        if(restored)product=restored;
+      }
+      const sku=F.partKey(product.sku||(!fields&&root.prompt('整理No. '+item.serialNo+' の品番を改訂符号まで入力してください。'))||'');
+      if(!sku||!await F.matchesLabel(item,sku))throw Error('整理No. '+item.serialNo+' の品番が発行時と一致しません。改訂符号まで確認してください。');
+      const name=String(product.name||(!fields&&root.prompt('品番 '+sku+' の品名を入力してください。'))||'').trim();
+      if(!name)throw Error('品番 '+sku+' の品名を入力してください。');
+      const printPart={sku,name};
+      rememberPart(item,printPart);
+      return {...item,printPart,printChange:fields?.change??ChangeDelivery.changeSummary(item.content)};
+    }
+    function editableLabels(items){
+      const host=$('faDoneList');
+      const cells=items.map((item,i)=>{
+        const part=localPart(item);
+        const input=(key,label,value,limit)=>'<input type="text" data-field="'+key+'" maxlength="'+limit+'" aria-label="'+label+' '+esc(item.serialNo)+'" placeholder="'+label+'" value="'+esc(value)+'">';
+        return '<div class="fa-label-edit"><div><b>整理No. '+esc(item.serialNo)+'</b>　'+esc(item.lineName)+'　'+esc(F.status(item.firstArticle))+'</div>'+
+          '<label>品番'+input('sku','品番',part.sku,30)+'</label><label>品名'+input('name','品名',part.name,80)+'</label>'+
+          '<label>工程変更'+input('change','工程変更',ChangeDelivery.changeSummary(item.content),300)+'</label></div>';
+      });
+      host.innerHTML=cells.join('');
+      const editors=Array.from(host.children);
+      const inputs=editors.map(e=>Object.fromEntries(Array.from(e.querySelectorAll('input'),node=>[node.dataset.field,node])));
+      for(const row of inputs)row.sku.readOnly=!!row.sku.value;
+      if(inputs.some(r=>!r.sku.value||!r.name.value)){
+        void labelMaster().then(async master=>{
+          if(!master)return;
+          for(const [i,r] of inputs.entries()){
+            if(!r.sku.isConnected)break;
+            if(r.sku.value&&r.name.value)continue;
+            const match=await F.masterLabel(items[i],master);
+            if(!match||r.sku.value&&r.sku.value!==match.sku)continue;
+            r.sku.value=match.sku;r.sku.readOnly=true;
+            if(!r.name.value)r.name.value=match.name;
+          }
+        }).catch(()=>{});
+      }
+      return inputs;
+    }
     const done=modal('faDone','工変初品の印刷',`
       <p id="faResult"></p><div class="fa-row">${btn('faLabels','〇初QRをまとめて印刷')}${btn('faCards','変化点カードを印刷')}</div>
       <p>〇初QRは社内の製品箱に添付します。TR指定の初品エフは従来どおり記入してください。</p>
+      <p>〇初の品名・工程変更は印刷用に調整できます。変化点カードの登録内容には影響しません。</p>
       <div id="faDoneList" class="fa-scroll"></div><p id="faPrintError" role="alert"></p>
       ${btn('faNextPart','同じ連絡書から次の品番を選ぶ')}`);
     done.addEventListener('close',()=>{nextImport=null;});
@@ -436,7 +505,7 @@
       $('faNextPart').hidden=!fresh||!nextImport;
       $('faLabels').textContent=items.length===1?'〇初QRを印刷':'〇初QRをまとめて印刷';
       $('faResult').textContent=items.length+(fresh?'件発行しました。':'件を再印刷します。')+'　〇初QRは各1枚、変化点カードは各1組です。';
-      $('faDoneList').innerHTML='<table><tbody>'+items.map(p=>'<tr><td>整理No. '+esc(p.serialNo)+'</td><td>'+esc(p.lineName)+'</td><td>'+esc(F.status(p.firstArticle))+'</td></tr>').join('')+'</tbody></table>';
+      const inputs=editableLabels(items);
       $('faPrintError').textContent='';
       $('faCards').onclick=async()=>{
         $('faCards').disabled=true;
@@ -448,7 +517,9 @@
         $('faLabels').disabled=true;w.document.body.textContent='〇初QRを準備しています…';
         try{
           const pages=[];let sheet;
-          for(const item of items){
+          for(const [i,record] of items.entries()){
+            const row=inputs[i];
+            const item=await prepareLabel(record,{sku:row.sku.value,name:row.name.value,change:row.change.value});
             const qr=await api.qr('MIYAMA-CP:1:'+item._id);
             const page=new DOMParser().parseFromString(ChangeDelivery.labelHtml({...item,boxLabelNote:F.labelNote(item)},qr,1),'text/html');
             if(!sheet||sheet.querySelectorAll('.box-label').length===8){
@@ -460,6 +531,7 @@
           }
           w.document.body.replaceChildren(...pages);
           await Promise.all(Array.from(w.document.images,img=>img.decode()));await w.document.fonts.ready;
+          ChangeDelivery.fitArticleLabels(w.document);
           w.focus();w.print();
         }catch(error){w.close();$('faPrintError').textContent=error.message;}
         finally{$('faLabels').disabled=false;}
@@ -789,7 +861,7 @@
       if($('faOpen'))$('faOpen').onclick=()=>open(item._id);
       if($('faReprint'))$('faReprint').onclick=()=>showBatch((root.changepointData||[item]).filter(p=>p.firstArticle?.batchId===item.firstArticle.batchId));
     }
-    return {validate,preview,save,showBatch,details,bind,active:activeImport,cardContent,finishCard(){if(cardOnly()){reset();fold.open=false;}}};
+    return {validate,preview,save,showBatch,details,bind,prepareLabel,active:activeImport,cardContent,finishCard(){if(cardOnly()){reset();fold.open=false;}}};
   }
   root.setupFirstArticle=setup;
 })(globalThis);

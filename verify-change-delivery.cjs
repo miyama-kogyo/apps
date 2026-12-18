@@ -37,3 +37,16 @@ assert.throws(()=>core.labelHtml(labelItem,'https://outside.test/image',8));
 assert.throws(()=>core.labelHtml({...labelItem,boxLabelTitle:'x'.repeat(49)},'data:image/png;base64,AAAA',8));
 assert.ok(core.labelHtml({...labelItem,boxLabelTitle:'<script>'},'data:image/png;base64,AAAA',1).includes('&lt;script&gt;'));
 console.log('PASS reference label: 8-up A4, original first-flow marker/note, escaped editable headings, count and management guards.');
+
+// Only the internal first-article label gets the part fields. Never print the answer ID.
+const withPart={...labelItem,boxLabelTitle:'工変初品',firstArticle:{v:1},printPart:{sku:'ABC123-0001A',name:'カバー <A>'},
+ content:'工変No. Q00T01\n変更内容：成形設備１号機から２号機へ\n変更理由：点検',boxLabelNote:'品管OKで照合完了'};
+const print=core.labelHtml(withPart,'data:image/png;base64,AAAA',8);
+assert.equal((print.match(/class="box-label article-label"/g)||[]).length,8);
+assert.equal((print.match(/ABC123-0001A/g)||[]).length,8);
+assert(print.includes('カバー &lt;A&gt;')&&print.includes('成形設備1号機から2号機へ')&&print.includes('工程変更'));
+assert(!print.includes('Q00T01')&&!print.includes('変更理由')&&!print.includes('ID: preview'));
+assert.equal(core.changeSummary('変更前：A\n変更後：B\n変更理由：点検'),'A → B');
+assert.equal(core.changeSummary('工程変更ID：Ｑ００Ｔ０１\n変更内容：移管'),'移管');
+assert.throws(()=>core.labelHtml({...withPart,printPart:null},'data:image/png;base64,AAAA',1));
+console.log('PASS SKU, part name, change summary, sanitization, missing label guard, no answer ID');

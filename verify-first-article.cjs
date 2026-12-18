@@ -103,6 +103,11 @@ for(const bad of [list.filter(r=>r[0]!=='ABC123-0002'),[...list,['0031',84,750,2
  const tx=async(_,f)=>f({get:async id=>({exists:()=>id===records[1].id}),set:(id,v)=>writes.push(id)});
  await assert.rejects(F.issue({},ref,tx,records),/重複/);assert.equal(writes.length,0);
  const item=records[0].data;
+ assert(await F.matchesLabel(item,'ABC123-0001'));
+ assert(!await F.matchesLabel(item,'ABC123-0001A'));
+ assert(!await F.matchesLabel({...item,serialNo:'9999'},'ABC123-0001'));
+ assert.equal((await F.masterLabel(item,master)).sku,'ABC123-0001');
+ assert.equal(await F.masterLabel({...item,serialNo:'0090'},master),null);
  const step=(role,input={},who=role)=>F.transition(item,item.firstArticle.rev,{role,who,...input});
  const physical={sku:'ABC123-0001',lot:'L0001'};
  await assert.rejects(step('ship',{number,...physical}));
